@@ -3,6 +3,7 @@ package org.patinanetwork.codebloom.jda.client;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 import net.dv8tion.jda.api.EmbedBuilder;
@@ -86,16 +87,18 @@ public class JDAClient {
      *
      * <p>Check EmbeddedMessageOptions for details on what is supported.
      */
-    public void sendEmbedWithImage(final EmbeddedMessageOptions options) {
+    public CompletableFuture<String> sendEmbedWithImage(final EmbeddedMessageOptions options) {
         Guild guild = getGuildById(options.getGuildId());
         if (guild == null) {
-            log.error("Guild does not exist.");
-            return;
+            log.error("Guild {} does not exist.", options.getGuildId());
+            return CompletableFuture.failedFuture(
+                    new IllegalStateException("Guild %d does not exist.".formatted(options.getGuildId())));
         }
         TextChannel channel = guild.getTextChannelById(options.getChannelId());
         if (channel == null) {
-            log.error("Channel does not exist on the given guild.");
-            return;
+            log.error("Channel {} does not exist on guild {}.", options.getChannelId(), options.getGuildId());
+            return CompletableFuture.failedFuture(new IllegalStateException(
+                    "Channel %d does not exist on guild %d.".formatted(options.getChannelId(), options.getGuildId())));
         }
 
         EmbedBuilder embedBuilder = new EmbedBuilder()
@@ -112,23 +115,35 @@ public class JDAClient {
 
         log.info("Message has been built, ready to send...");
 
-        channel.sendFiles(FileUpload.fromData(options.getFileBytes(), options.getFileName()))
+        return channel.sendFiles(FileUpload.fromData(options.getFileBytes(), options.getFileName()))
                 .setEmbeds(embed)
-                .queue();
-
-        log.info("Message has been queued");
+                .submit()
+                .whenComplete((message, throwable) -> {
+                    if (throwable != null) {
+                        log.warn(
+                                "Failed to send embed to channel {} on guild {}",
+                                options.getChannelId(),
+                                options.getGuildId(),
+                                throwable);
+                    } else {
+                        log.info("Embed sent to channel {} on guild {}", options.getChannelId(), options.getGuildId());
+                    }
+                })
+                .thenApply(message -> message.getId());
     }
 
-    public void sendEmbedWithImages(final EmbeddedImagesMessageOptions options) {
+    public CompletableFuture<String> sendEmbedWithImages(final EmbeddedImagesMessageOptions options) {
         Guild guild = getGuildById(options.getGuildId());
         if (guild == null) {
-            log.error("Guild does not exist.");
-            return;
+            log.error("Guild {} does not exist.", options.getGuildId());
+            return CompletableFuture.failedFuture(
+                    new IllegalStateException("Guild %d does not exist.".formatted(options.getGuildId())));
         }
         TextChannel channel = guild.getTextChannelById(options.getChannelId());
         if (channel == null) {
-            log.error("Channel does not exist on the given guild.");
-            return;
+            log.error("Channel {} does not exist on guild {}.", options.getChannelId(), options.getGuildId());
+            return CompletableFuture.failedFuture(new IllegalStateException(
+                    "Channel %d does not exist on guild %d.".formatted(options.getChannelId(), options.getGuildId())));
         }
 
         List<byte[]> filesBytes = options.getFilesBytes();
@@ -170,7 +185,20 @@ public class JDAClient {
             messageCreationAction.setFiles(uploads);
         }
 
-        messageCreationAction.queue();
+        return messageCreationAction
+                .submit()
+                .whenComplete((message, throwable) -> {
+                    if (throwable != null) {
+                        log.warn(
+                                "Failed to send embed to channel {} on guild {}",
+                                options.getChannelId(),
+                                options.getGuildId(),
+                                throwable);
+                    } else {
+                        log.info("Embed sent to channel {} on guild {}", options.getChannelId(), options.getGuildId());
+                    }
+                })
+                .thenApply(message -> message.getId());
     }
 
     public boolean deleteMessageById(long channelId, long messageId) {
@@ -189,7 +217,8 @@ public class JDAClient {
         }
     }
 
-    public void sendDirectMessageEmbed(final String userId, final EmbeddedDirectMessageOptions options) {
+    public CompletableFuture<String> sendDirectMessageEmbed(
+            final String userId, final EmbeddedDirectMessageOptions options) {
         EmbedBuilder embed = new EmbedBuilder()
                 .setColor(options.getColor())
                 .setTitle(options.getTitle())
@@ -197,12 +226,18 @@ public class JDAClient {
                 .setDescription(options.getDescription())
                 .setFooter(options.getFooterText(), options.getFooterIcon());
 
-        jda.retrieveUserById(userId)
+        return jda.retrieveUserById(userId)
                 .flatMap(user -> user.openPrivateChannel())
                 .flatMap(channel -> channel.sendMessageEmbeds(embed.build()))
-                .queue(
-                        msg -> log.info("DM sent to user {}", userId),
+                .submit()
+                .whenComplete((message, throwable) -> {
+                    if (throwable != null) {
                         // User may have DMs disabled
-                        throwable -> log.warn("Failed to DM user {}", userId, throwable));
+                        log.warn("Failed to DM user {}", userId, throwable);
+                    } else {
+                        log.info("DM sent to user {}", userId);
+                    }
+                })
+                .thenApply(message -> message.getId());
     }
 }
