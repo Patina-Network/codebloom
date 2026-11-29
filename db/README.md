@@ -77,6 +77,26 @@ erDiagram
         text leaderboardChannelId 
     }
 
+    DiscordOutbox {
+        integer attempts "{NOT_NULL}"
+        timestamp_with_time_zone claimedAt 
+        uuid clubId FK 
+        integer color "{NOT_NULL}"
+        timestamp_with_time_zone createdAt "{NOT_NULL}"
+        text description "{NOT_NULL}"
+        text discordMessageId 
+        text footerIcon 
+        text footerText 
+        uuid id PK "{NOT_NULL}"
+        text idempotencyKey UK "{NOT_NULL}"
+        text lastError 
+        timestamp_with_time_zone nextAttemptAt "{NOT_NULL}"
+        timestamp_with_time_zone sentAt 
+        DiscordOutboxStatus status "<PENDING,SENDING,SENT,FAILED>  {NOT_NULL}"
+        text title "{NOT_NULL}"
+        uuid userId FK 
+    }
+
     Job {
         integer attempts "{NOT_NULL}"
         timestamp_with_time_zone completedAt 
@@ -251,6 +271,8 @@ erDiagram
     ApiKey }o--|| User : "updatedBy"
     ApiKeyAccess }o--|| ApiKey : "apiKeyId"
     DiscordClubMetadata }o--|| DiscordClub : "discordClubId"
+    DiscordOutbox }o--|| DiscordClub : "clubId"
+    DiscordOutbox }o--|| User : "userId"
     Metadata }o--|| Leaderboard : "leaderboardId"
     Lobby }o--|| User : "winnerId"
     LobbyPlayer }o--|| Lobby : "lobbyId"
