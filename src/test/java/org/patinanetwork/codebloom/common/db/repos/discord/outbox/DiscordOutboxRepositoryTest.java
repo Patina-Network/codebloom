@@ -2,6 +2,8 @@ package org.patinanetwork.codebloom.common.db.repos.discord.outbox;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterAll;
@@ -13,12 +15,15 @@ import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.TestMethodOrder;
 import org.patinanetwork.codebloom.common.db.models.discord.DiscordClub;
 import org.patinanetwork.codebloom.common.db.models.discord.DiscordOutbox;
+import org.patinanetwork.codebloom.common.db.models.discord.DiscordOutboxStatus;
 import org.patinanetwork.codebloom.common.db.models.usertag.Tag;
 import org.patinanetwork.codebloom.common.db.repos.BaseRepositoryTest;
 import org.patinanetwork.codebloom.common.db.repos.discord.club.DiscordClubRepository;
+import org.patinanetwork.codebloom.common.time.StandardizedOffsetDateTime;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.transaction.annotation.Transactional;
 
 @SpringBootTest
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
@@ -60,6 +65,17 @@ public class DiscordOutboxRepositoryTest extends BaseRepositoryTest {
                 .description("Description")
                 .color(1)
                 .build();
+    }
+
+    private DiscordOutbox createAndClaimMessage() {
+        DiscordOutbox message = newMessage();
+        message.setNextAttemptAt(StandardizedOffsetDateTime.now().minusWeeks(1));
+        assertTrue(outboxRepo.createDiscordOutbox(message));
+        assertNotNull(message.getId());
+
+        DiscordOutbox claimed = outboxRepo.claimBatch(1).get(0);
+        assertEquals(message.getId(), claimed.getId());
+        return claimed;
     }
 
     @Test
@@ -118,5 +134,141 @@ public class DiscordOutboxRepositoryTest extends BaseRepositoryTest {
 
         assertTrue(outboxRepo.deleteDiscordOutboxById(message.getId()));
         assertFalse(outboxRepo.deleteDiscordOutboxById(message.getId()));
+    }
+
+    @Test
+    @Order(7)
+    @Transactional
+    void testBatchClaim() {
+        DiscordOutbox claimed = createAndClaimMessage();
+
+        assertEquals(DiscordOutboxStatus.SENDING, claimed.getStatus());
+        assertEquals(1, claimed.getAttempts());
+        assertTrue(claimed.getClaimedAt().isPresent());
+        assertTrue(outboxRepo.claimBatch(1).stream()
+                .noneMatch(other -> other.getId().equals(claimed.getId())));
+    }
+
+    @Test
+    @Order(8)
+    @Transactional
+    void testMarkSent() {
+        DiscordOutbox claimed = createAndClaimMessage();
+        assertFalse(outboxRepo.markSent(claimed.getId(), claimed.getAttempts() + 1, "1"));
+        assertTrue(outboxRepo.markSent(claimed.getId(), claimed.getAttempts(), "1"));
+        assertFalse(outboxRepo.markFailed(claimed.getId(), claimed.getAttempts(), "late"));
+
+        DiscordOutbox saved = outboxRepo.findDiscordOutboxById(claimed.getId()).orElseThrow();
+        assertEquals(DiscordOutboxStatus.SENT, saved.getStatus());
+        assertEquals(Optional.of("1"), saved.getDiscordMessageId());
+        assertTrue(saved.getSentAt().isPresent());
+    }
+
+    @Test
+    @Order(9)
+    @Transactional
+    void testMarkForRetry() {
+        OffsetDateTime next = StandardizedOffsetDateTime.now().plusMinutes(1);
+        DiscordOutbox claimed = createAndClaimMessage();
+        assertFalse(outboxRepo.markForRetry(claimed.getId(), claimed.getAttempts() + 1, "test error", next));
+        assertTrue(outboxRepo.markForRetry(claimed.getId(), claimed.getAttempts(), "test error", next));
+        assertFalse(outboxRepo.markFailed(claimed.getId(), claimed.getAttempts(), "late"));
+
+        DiscordOutbox saved = outboxRepo.findDiscordOutboxById(claimed.getId()).orElseThrow();
+        assertEquals(DiscordOutboxStatus.PENDING, saved.getStatus());
+        assertEquals(Optional.of("test error"), saved.getLastError());
+        assertEquals(next, saved.getNextAttemptAt());
+        assertTrue(saved.getClaimedAt().isEmpty());
+    }
+
+    @Test
+    @Order(10)
+    @Transactional
+    void testMarkFailed() {
+        DiscordOutbox claimed = createAndClaimMessage();
+        assertFalse(outboxRepo.markFailed(claimed.getId(), claimed.getAttempts() + 1, "Test error"));
+        assertTrue(outboxRepo.markFailed(claimed.getId(), claimed.getAttempts(), "Test error"));
+        assertFalse(outboxRepo.markSent(claimed.getId(), claimed.getAttempts(), "late"));
+
+        DiscordOutbox saved = outboxRepo.findDiscordOutboxById(claimed.getId()).orElseThrow();
+        assertEquals(DiscordOutboxStatus.FAILED, saved.getStatus());
+        assertTrue(saved.getDiscordMessageId().isEmpty());
+        assertEquals(Optional.of("Test error"), saved.getLastError());
+        assertTrue(saved.getSentAt().isEmpty());
+        assertTrue(saved.getClaimedAt().isEmpty());
+    }
+
+    @Test
+    @Order(11)
+    @Transactional
+    void testRecoverStale() {
+        DiscordOutbox claimed = createAndClaimMessage();
+        outboxRepo.recoverStale(StandardizedOffsetDateTime.now().plusMinutes(1), 2);
+
+        DiscordOutbox saved = outboxRepo.findDiscordOutboxById(claimed.getId()).orElseThrow();
+        assertEquals(DiscordOutboxStatus.PENDING, saved.getStatus());
+        assertEquals(Optional.of("Stale message recovery"), saved.getLastError());
+        assertEquals(1, saved.getAttempts());
+        assertTrue(saved.getClaimedAt().isEmpty());
+    }
+
+    @Test
+    @Order(12)
+    @Transactional
+    void testRecoverStaleMaxAttempts() {
+        DiscordOutbox claimed = createAndClaimMessage();
+        outboxRepo.recoverStale(StandardizedOffsetDateTime.now().plusMinutes(1), 1);
+
+        DiscordOutbox saved = outboxRepo.findDiscordOutboxById(claimed.getId()).orElseThrow();
+        assertEquals(DiscordOutboxStatus.FAILED, saved.getStatus());
+        assertEquals(1, saved.getAttempts());
+    }
+
+    @Test
+    @Order(13)
+    @Transactional
+    void testRecoverStaleNoStale() {
+        DiscordOutbox claimed = createAndClaimMessage();
+        outboxRepo.recoverStale(StandardizedOffsetDateTime.now().minusMinutes(1), 2);
+
+        DiscordOutbox saved = outboxRepo.findDiscordOutboxById(claimed.getId()).orElseThrow();
+        assertEquals(DiscordOutboxStatus.SENDING, saved.getStatus());
+        assertEquals(1, saved.getAttempts());
+    }
+
+    @Test
+    @Order(14)
+    @Transactional
+    void testCreateAll() {
+        List<DiscordOutbox> messages = List.of(newMessage(), newMessage(), newMessage());
+        assertEquals(messages.size(), outboxRepo.createAll(messages));
+
+        for (DiscordOutbox message : messages) {
+            assertNotNull(message.getId());
+            assertTrue(outboxRepo.findDiscordOutboxById(message.getId()).isPresent());
+        }
+    }
+
+    @Test
+    @Order(15)
+    void testCreateAllRollsBack() {
+        DiscordOutbox valid = newMessage();
+        DiscordOutbox invalid = newMessage();
+        invalid.setClubId(Optional.empty());
+
+        assertThrows(DataIntegrityViolationException.class, () -> outboxRepo.createAll(List.of(valid, invalid)));
+        assertTrue(outboxRepo.findDiscordOutboxById(valid.getId()).isEmpty());
+    }
+
+    @Test
+    @Order(16)
+    @Transactional
+    void testFutureMessageIsNotClaimed() {
+        DiscordOutbox message = newMessage();
+        message.setNextAttemptAt(StandardizedOffsetDateTime.now().plusDays(1));
+        assertTrue(outboxRepo.createDiscordOutbox(message));
+
+        assertTrue(outboxRepo.claimBatch(100).stream()
+                .noneMatch(other -> other.getId().equals(message.getId())));
     }
 }

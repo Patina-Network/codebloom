@@ -2,6 +2,7 @@ package org.patinanetwork.codebloom.common.db.repos.discord.outbox;
 
 import io.micrometer.core.annotation.Timed;
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.patinanetwork.codebloom.common.db.models.discord.DiscordOutbox;
@@ -9,6 +10,7 @@ import org.patinanetwork.codebloom.common.db.models.discord.DiscordOutboxStatus;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 @Component
 @Timed(value = "repository.execution")
@@ -93,7 +95,94 @@ public class DiscordOutboxSqlRepository implements DiscordOutboxRepository {
     @Override
     public boolean deleteDiscordOutboxById(final String id) {
         return jdbcClient.sql("""
-                    DELETE FROM "DiscordOutbox" WHERE id = :id
-                    """).param("id", UUID.fromString(id)).update() == 1;
+                DELETE FROM "DiscordOutbox" WHERE id = :id
+                """).param("id", UUID.fromString(id)).update() == 1;
+    }
+
+    @Override
+    public List<DiscordOutbox> claimBatch(final int limit) {
+        String sql = """
+                WITH due AS (
+                    SELECT id FROM "DiscordOutbox"
+                    WHERE status = 'PENDING' AND "nextAttemptAt" <= NOW()
+                    ORDER BY "nextAttemptAt"
+                    LIMIT :limit
+                    FOR UPDATE SKIP LOCKED
+                )
+                UPDATE "DiscordOutbox" AS o
+                SET status = 'SENDING', "claimedAt" = NOW(), attempts = o.attempts + 1
+                FROM due
+                WHERE o.id = due.id
+                RETURNING o.*
+                """;
+
+        return jdbcClient.sql(sql).param("limit", limit).query(ROW_MAPPER).list();
+    }
+
+    @Override
+    public boolean markSent(final String id, final int attempts, final String discordMessageId) {
+        return jdbcClient
+                        .sql("""
+                        UPDATE "DiscordOutbox"
+                        SET status = 'SENT', "sentAt" = NOW(), "discordMessageId" = :discordMessageId, "lastError" = NULL
+                        WHERE id = :id AND status = 'SENDING' AND attempts = :attempts
+                        """)
+                        .param("id", UUID.fromString(id))
+                        .param("attempts", attempts)
+                        .param("discordMessageId", discordMessageId)
+                        .update()
+                == 1;
+    }
+
+    @Override
+    public boolean markForRetry(
+            final String id, final int attempts, final String error, final OffsetDateTime nextAttemptAt) {
+        return jdbcClient
+                        .sql("""
+                        UPDATE "DiscordOutbox"
+                        SET status = 'PENDING', "lastError" = :error, "nextAttemptAt" = :nextAttemptAt, "claimedAt" = NULL
+                        WHERE id = :id AND status = 'SENDING' AND attempts = :attempts
+                        """)
+                        .param("id", UUID.fromString(id))
+                        .param("attempts", attempts)
+                        .param("error", error)
+                        .param("nextAttemptAt", nextAttemptAt)
+                        .update()
+                == 1;
+    }
+
+    @Override
+    public boolean markFailed(final String id, final int attempts, final String error) {
+        return jdbcClient
+                        .sql("""
+                        UPDATE "DiscordOutbox"
+                        SET status = 'FAILED', "lastError" = :error, "claimedAt" = NULL
+                        WHERE id = :id AND status = 'SENDING' AND attempts = :attempts
+                        """)
+                        .param("id", UUID.fromString(id))
+                        .param("attempts", attempts)
+                        .param("error", error)
+                        .update()
+                == 1;
+    }
+
+    @Override
+    public int recoverStale(final OffsetDateTime cutoff, final int maxAttempts) {
+        return jdbcClient
+                .sql("""
+                        UPDATE "DiscordOutbox"
+                        SET status = (CASE WHEN attempts >= :maxAttempts THEN 'FAILED' ELSE 'PENDING' END)::"DiscordOutboxStatus",
+                        "lastError" = 'Stale message recovery', "claimedAt" = NULL
+                        WHERE status = 'SENDING' AND "claimedAt" < :cutoff
+                        """)
+                .param("cutoff", cutoff)
+                .param("maxAttempts", maxAttempts)
+                .update();
+    }
+
+    @Override
+    @Transactional
+    public int createAll(final List<DiscordOutbox> messages) {
+        return (int) messages.stream().filter(this::createDiscordOutbox).count();
     }
 }
