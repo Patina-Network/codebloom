@@ -99,7 +99,7 @@ public class DiscordOutboxWorker {
             for (var message : batch) {
                 String discordMessageId;
                 try {
-                    discordMessageId = send(message).get(30, TimeUnit.SECONDS);
+                    discordMessageId = send(message).get(1, TimeUnit.MINUTES);
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                     return;
