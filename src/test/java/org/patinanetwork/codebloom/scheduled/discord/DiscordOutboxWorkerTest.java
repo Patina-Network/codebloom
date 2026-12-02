@@ -1,7 +1,12 @@
 package org.patinanetwork.codebloom.scheduled.discord;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
@@ -9,6 +14,7 @@ import static org.mockito.Mockito.*;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.patinanetwork.codebloom.common.db.models.discord.DiscordClub;
 import org.patinanetwork.codebloom.common.db.models.discord.DiscordClubMetadata;
@@ -45,35 +51,37 @@ public class DiscordOutboxWorkerTest {
     public void testSendDiscordOutboxMessagesSuccess() {
         var club = newClub();
         var message = DiscordOutbox.builder()
-                .id("message-id")
+                .id("10000000-0000-0000-0000-000000000000")
                 .clubId(Optional.of("club-id"))
                 .attempts(1)
                 .build();
-        when(discordOutboxRepository.claimBatch(10)).thenReturn(List.of(message));
+        when(discordOutboxRepository.claimBatch(1)).thenReturn(List.of(message), List.of());
         when(discordClubRepository.getDiscordClubById("club-id")).thenReturn(Optional.of(club));
         when(jdaClient.sendEmbedWithImages(any())).thenReturn(CompletableFuture.completedFuture("1"));
-        when(discordOutboxRepository.markSent("message-id", 1, "1")).thenReturn(true);
+        when(discordOutboxRepository.markSent("10000000-0000-0000-0000-000000000000", 1, "1"))
+                .thenReturn(true);
 
         discordOutboxWorker.sendDiscordOutboxMessages();
-        verify(discordOutboxRepository).markSent("message-id", 1, "1");
+        verify(discordOutboxRepository).markSent("10000000-0000-0000-0000-000000000000", 1, "1");
     }
 
     @Test
     public void testSendDiscordOutboxMessagesRetry() {
         var club = newClub();
         var message = DiscordOutbox.builder()
-                .id("message-id")
+                .id("10000000-0000-0000-0000-000000000000")
                 .attempts(1)
                 .clubId(Optional.of("club-id"))
                 .build();
-        when(discordOutboxRepository.claimBatch(10)).thenReturn(List.of(message));
+        when(discordOutboxRepository.claimBatch(1)).thenReturn(List.of(message), List.of());
         when(discordClubRepository.getDiscordClubById("club-id")).thenReturn(Optional.of(club));
         when(jdaClient.sendEmbedWithImages(any()))
                 .thenReturn(CompletableFuture.failedFuture(new RuntimeException("Failed to send message")));
 
         discordOutboxWorker.sendDiscordOutboxMessages();
         verify(discordOutboxRepository)
-                .markForRetry(eq("message-id"), eq(1), contains("Failed to send message"), any());
+                .markForRetry(
+                        eq("10000000-0000-0000-0000-000000000000"), eq(1), contains("Failed to send message"), any());
         verify(discordOutboxRepository, never()).markSent(any(), anyInt(), any());
         verify(discordOutboxRepository, never()).markFailed(any(), anyInt(), any());
     }
@@ -82,17 +90,18 @@ public class DiscordOutboxWorkerTest {
     public void testSendDiscordOutboxMessagesFailed() {
         var club = newClub();
         var message = DiscordOutbox.builder()
-                .id("message-id")
+                .id("10000000-0000-0000-0000-000000000000")
                 .clubId(Optional.of("club-id"))
                 .attempts(3)
                 .build();
-        when(discordOutboxRepository.claimBatch(10)).thenReturn(List.of(message));
+        when(discordOutboxRepository.claimBatch(1)).thenReturn(List.of(message), List.of());
         when(discordClubRepository.getDiscordClubById("club-id")).thenReturn(Optional.of(club));
         when(jdaClient.sendEmbedWithImages(any()))
                 .thenReturn(CompletableFuture.failedFuture(new RuntimeException("Failed to send message")));
 
         discordOutboxWorker.sendDiscordOutboxMessages();
-        verify(discordOutboxRepository).markFailed(eq("message-id"), eq(3), contains("Failed to send message"));
+        verify(discordOutboxRepository)
+                .markFailed(eq("10000000-0000-0000-0000-000000000000"), eq(3), contains("Failed to send message"));
         verify(discordOutboxRepository, never()).markSent(any(), anyInt(), any());
         verify(discordOutboxRepository, never()).markForRetry(any(), anyInt(), any(), any());
     }
@@ -100,16 +109,20 @@ public class DiscordOutboxWorkerTest {
     @Test
     public void testDiscordOutboxMessagesFailedClubLookup() {
         var message = DiscordOutbox.builder()
-                .id("message-id")
+                .id("10000000-0000-0000-0000-000000000000")
                 .clubId(Optional.of("club-id"))
                 .attempts(1)
                 .build();
-        when(discordOutboxRepository.claimBatch(10)).thenReturn(List.of(message));
+        when(discordOutboxRepository.claimBatch(1)).thenReturn(List.of(message), List.of());
         when(discordClubRepository.getDiscordClubById("club-id")).thenReturn(Optional.empty());
 
         discordOutboxWorker.sendDiscordOutboxMessages();
         verify(discordOutboxRepository)
-                .markForRetry(eq("message-id"), eq(1), contains("Active club or its metadata is missing"), any());
+                .markForRetry(
+                        eq("10000000-0000-0000-0000-000000000000"),
+                        eq(1),
+                        contains("Active club or its metadata is missing"),
+                        any());
         verify(discordOutboxRepository, never()).markSent(any(), anyInt(), any());
         verify(discordOutboxRepository, never()).markFailed(any(), anyInt(), any());
         verify(jdaClient, never()).sendEmbedWithImages(any());
@@ -119,33 +132,33 @@ public class DiscordOutboxWorkerTest {
     public void testDiscordOutboxMessagesUserLookup() {
         var user = User.builder().id("user-id").discordId("discord-id").build();
         var message = DiscordOutbox.builder()
-                .id("message-id")
+                .id("10000000-0000-0000-0000-000000000000")
                 .userId(Optional.of("user-id"))
                 .attempts(1)
                 .build();
-        when(discordOutboxRepository.claimBatch(10)).thenReturn(List.of(message));
+        when(discordOutboxRepository.claimBatch(1)).thenReturn(List.of(message), List.of());
         when(userRepository.getUserById("user-id")).thenReturn(Optional.of(user));
         when(jdaClient.sendDirectMessageEmbed(any(), any())).thenReturn(CompletableFuture.completedFuture("1"));
 
         discordOutboxWorker.sendDiscordOutboxMessages();
 
         verify(jdaClient).sendDirectMessageEmbed(eq("discord-id"), any());
-        verify(discordOutboxRepository).markSent(eq("message-id"), eq(1), eq("1"));
+        verify(discordOutboxRepository).markSent(eq("10000000-0000-0000-0000-000000000000"), eq(1), eq("1"));
     }
 
     @Test
     public void testDiscordOutboxMessagesOneFailedOneSuccess() {
         var message1 = DiscordOutbox.builder()
-                .id("message-id-1")
+                .id("20000000-0000-0000-0000-000000000000")
                 .userId(Optional.of("user-id-1"))
                 .attempts(1)
                 .build();
         var message2 = DiscordOutbox.builder()
-                .id("message-id-2")
+                .id("30000000-0000-0000-0000-000000000000")
                 .userId(Optional.of("user-id-2"))
                 .attempts(1)
                 .build();
-        when(discordOutboxRepository.claimBatch(10)).thenReturn(List.of(message1, message2));
+        when(discordOutboxRepository.claimBatch(1)).thenReturn(List.of(message1), List.of(message2), List.of());
         when(userRepository.getUserById("user-id-1"))
                 .thenReturn(Optional.of(
                         User.builder().id("user-id-1").discordId("discord-id-1").build()));
@@ -160,13 +173,14 @@ public class DiscordOutboxWorkerTest {
         discordOutboxWorker.sendDiscordOutboxMessages();
 
         verify(discordOutboxRepository)
-                .markForRetry(eq("message-id-1"), eq(1), contains("Failed to send message"), any());
-        verify(discordOutboxRepository).markSent("message-id-2", 1, "2");
+                .markForRetry(
+                        eq("20000000-0000-0000-0000-000000000000"), eq(1), contains("Failed to send message"), any());
+        verify(discordOutboxRepository).markSent("30000000-0000-0000-0000-000000000000", 1, "2");
     }
 
     @Test
     public void testDiscordOutboxMessagesEmptyBatch() {
-        when(discordOutboxRepository.claimBatch(10)).thenReturn(List.of());
+        when(discordOutboxRepository.claimBatch(1)).thenReturn(List.of());
 
         discordOutboxWorker.sendDiscordOutboxMessages();
 
@@ -175,5 +189,90 @@ public class DiscordOutboxWorkerTest {
         verify(discordOutboxRepository, never()).markForRetry(any(), anyInt(), any(), any());
         verify(discordOutboxRepository, never()).markFailed(any(), anyInt(), any());
         verifyNoInteractions(jdaClient);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    public void testInterruptedSendDoesNotClaimMore() throws Exception {
+        var message = DiscordOutbox.builder()
+                .id("10000000-0000-0000-0000-000000000000")
+                .userId(Optional.of("user-id"))
+                .attempts(1)
+                .build();
+        CompletableFuture<String> future = mock(CompletableFuture.class);
+        when(future.get(anyLong(), any(TimeUnit.class))).thenThrow(new InterruptedException());
+        when(discordOutboxRepository.claimBatch(1)).thenReturn(List.of(message));
+        when(userRepository.getUserById("user-id"))
+                .thenReturn(Optional.of(
+                        User.builder().id("user-id").discordId("discord-id").build()));
+        when(jdaClient.sendDirectMessageEmbed(any(), any())).thenReturn(future);
+
+        try {
+            discordOutboxWorker.sendDiscordOutboxMessages();
+        } finally {
+            // Clear the interrupt flag so it does not leak into other tests.
+            Thread.interrupted();
+        }
+
+        verify(discordOutboxRepository, times(1)).claimBatch(1);
+        verify(discordOutboxRepository, never()).markSent(any(), anyInt(), any());
+        verify(discordOutboxRepository, never()).markForRetry(any(), anyInt(), any(), any());
+        verify(discordOutboxRepository, never()).markFailed(any(), anyInt(), any());
+    }
+
+    @Test
+    public void testMarkSentExceptionDoesNotClaimMore() {
+        var message = DiscordOutbox.builder()
+                .id("10000000-0000-0000-0000-000000000000")
+                .userId(Optional.of("user-id"))
+                .attempts(1)
+                .build();
+        when(discordOutboxRepository.claimBatch(1)).thenReturn(List.of(message));
+        when(userRepository.getUserById("user-id"))
+                .thenReturn(Optional.of(
+                        User.builder().id("user-id").discordId("discord-id").build()));
+        when(jdaClient.sendDirectMessageEmbed(any(), any())).thenReturn(CompletableFuture.completedFuture("1"));
+        when(discordOutboxRepository.markSent("10000000-0000-0000-0000-000000000000", 1, "1"))
+                .thenThrow(new RuntimeException("DB down"));
+
+        discordOutboxWorker.sendDiscordOutboxMessages();
+
+        verify(discordOutboxRepository, times(1)).claimBatch(1);
+    }
+
+    @Test
+    public void testNonceIsStableAndFitsDiscordLimit() {
+        var message = DiscordOutbox.builder()
+                .id("10000000-0000-0000-0000-000000000000")
+                .build();
+        var same = DiscordOutbox.builder()
+                .id("10000000-0000-0000-0000-000000000000")
+                .build();
+        var other = DiscordOutbox.builder()
+                .id("40000000-0000-0000-0000-000000000000")
+                .build();
+
+        var nonce = DiscordOutboxWorker.nonce(message);
+
+        assertEquals(nonce, DiscordOutboxWorker.nonce(same));
+        assertNotEquals(nonce, DiscordOutboxWorker.nonce(other));
+        assertTrue(nonce.length() <= 25);
+    }
+
+    @Test
+    public void testSendPassesNonce() {
+        var message = DiscordOutbox.builder()
+                .id("10000000-0000-0000-0000-000000000000")
+                .clubId(Optional.of("club-id"))
+                .attempts(1)
+                .build();
+        when(discordOutboxRepository.claimBatch(1)).thenReturn(List.of(message), List.of());
+        when(discordClubRepository.getDiscordClubById("club-id")).thenReturn(Optional.of(newClub()));
+        when(jdaClient.sendEmbedWithImages(any())).thenReturn(CompletableFuture.completedFuture("1"));
+
+        discordOutboxWorker.sendDiscordOutboxMessages();
+
+        verify(jdaClient).sendEmbedWithImages(argThat(options -> Optional.of(DiscordOutboxWorker.nonce(message))
+                .equals(options.getNonce())));
     }
 }
