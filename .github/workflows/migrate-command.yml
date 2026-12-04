@@ -67,5 +67,29 @@ jobs:
             ~/.m2
             ~/repository
 
+      # TEMPORARY: diagnose "Unknown host" from Flyway. Remove once resolved.
+      - name: Debug VPN DNS
+        continue-on-error: true
+        env:
+          DB_HOST: ${{ secrets.DB_MIGRATIOR_DATABASE_HOST }}
+        run: |
+          echo "--- tailscale version"
+          tailscale version || true
+
+          echo "--- resolvectl"
+          resolvectl status | head -40 || true
+
+          echo "--- host secret is empty?"
+          [ -z "$DB_HOST" ] && echo "EMPTY" || echo "set (length ${#DB_HOST})"
+
+          echo "--- host matches expected?"
+          [ "$DB_HOST" = "db.vpn.patinanetwork.org" ] && echo "yes" || echo "NO"
+
+          echo "--- direct to vpn-coredns"
+          dig @100.64.0.11 db.vpn.patinanetwork.org +short +time=3 +tries=1 || true
+
+          echo "--- system resolver (what Java uses)"
+          getent hosts db.vpn.patinanetwork.org || echo "getent FAILED"
+
       - name: Apply staging database migrations
         run: bun run .github/scripts/redeploy/db/index.ts --sha="${{ steps.pr-head.outputs.result }}" --username="${{ inputs.author }}" --runUrl="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
