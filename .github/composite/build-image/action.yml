@@ -28,6 +28,7 @@ runs:
     - name: Setup CI
       uses: tahminator/pipeline/actions/setup@aa4f2ffcca89a9dcad96c1eac1e57b5a533f8c26 # 1.0.100
       with:
+        GITHUB_SCRIPTS_DIR: ./.ci/scripts
         LINT_CI: true
         SECRETS: ${{ inputs.SECRETS }}
         INSTALL_JAVA: true
@@ -51,7 +52,7 @@ runs:
       id: build-image
       shell: bash
       run: |
-        bun run .github/scripts/build-image \
+        bun run .ci/scripts/build-image \
             --environment "${{ inputs.ENVIRONMENT }}" \
             --docker-upload="${{ inputs.DOCKER_UPLOAD }}" \
             --getGhaOutput=true \

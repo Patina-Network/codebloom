@@ -25,4 +25,4 @@ _Last updated: 02/15/2026_
     > [!NOTE]
     > We currently deploy it this way due to the fact that the current architecture for our main service relies on DigitalOcean App Platform, and paying another $5/mo for this small service seemed overkill. In the future, we would like to find a better alternative.
 - The composite workflow to deploy this service can be found at [`.github/composite/redeploy/internal/standup-bot/action.yml`](../../.github/composite/redeploy/internal/standup-bot/action.yml)
-- The [Bun Shell](https://bun.com/docs/runtime/shell) scripts used to deploy this service can be found at [`.github/scripts/redeploy/internal/standup-bot/index.ts`](../../.github/scripts/redeploy/internal/standup-bot/index.ts)
+- The [Bun Shell](https://bun.com/docs/runtime/shell) scripts used to deploy this service can be found at [`.ci/scripts/redeploy/index.ts`](../../.ci/scripts/redeploy/index.ts) (invoked with `--type="standup-bot"`)

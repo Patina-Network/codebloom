@@ -19,13 +19,14 @@ runs:
     - name: Setup CI
       uses: tahminator/pipeline/actions/setup@a424f92d486342e1255fcdf377a7569eb230aabe
       with:
+        GITHUB_SCRIPTS_DIR: ./.ci/scripts
         LINT_CI: true
         SECRETS: ${{ inputs.SECRETS }}
 
     - name: Run script
       shell: bash
       run: |
-        bun run .github/scripts/redeploy \
+        bun run .ci/scripts/redeploy \
             --environment="${{ inputs.ENVIRONMENT }}" \
             --sha="${{ inputs.SHA }}" \
             --type="leetcode-auth-stealer-service"

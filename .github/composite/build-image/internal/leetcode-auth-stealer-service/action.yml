@@ -29,6 +29,7 @@ runs:
     - name: Setup CI
       uses: tahminator/pipeline/actions/setup@a424f92d486342e1255fcdf377a7569eb230aabe
       with:
+        GITHUB_SCRIPTS_DIR: ./.ci/scripts
         LINT_CI: true
         SECRETS: ${{ inputs.SECRETS }}
 
@@ -36,7 +37,7 @@ runs:
       id: build-image
       shell: bash
       run: |
-        bun run .github/scripts/build-image \
+        bun run .ci/scripts/build-image \
             --docker-upload="${{ inputs.DOCKER_UPLOAD }}" \
             --getGhaOutput=true \
             --type="leetcode-auth-stealer-service" \

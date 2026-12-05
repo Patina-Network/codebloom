@@ -50,7 +50,6 @@ This repository is a monorepo that contains many different pieces of Codebloom, 
 
 - Our public task board on [Notion](https://www.notion.so/) which is used to define a relationship between tasks and PRs
   - [View public taskboard](https://codebloom.notion.site/)
-  - [Goto `.github/scripts/notion/index.ts` to view custom PR/commit check validation implementation](./.github/scripts/notion/index.ts)
 - Our backend which is written in [Java 25](https://dev.java/) and [Spring Boot 3](https://spring.io/projects/spring-boot). The backend interfaces with our database via [pgJDBC](https://jdbc.postgresql.org/), Discord via [JDA](https://jda.wiki/), and [leetcode.com](https://leetcode.com) via a custom abstraction over their [GraphQL](https://graphql.org/) API, using credentials from [`leetcode-auth-service`](./internal/leetcode-auth-service/README.md).
   - [Goto `src/`](./src/)
   - [View detailed documentation](./src/README.md)
@@ -66,10 +65,10 @@ This repository is a monorepo that contains many different pieces of Codebloom, 
   - [View detailed documentation](./email/README.md)
 - Our CI/CD pipeline which utilizes [GitHub Actions](https://github.com/features/actions) with [TypeScript](https://typescriptlang.org/) + [Bun Shell](https://bun.com/docs/runtime/shell).
   - [Goto `.github/`](./.github/)
-  - [Goto `.github/scripts/` to view all Bun Shell scripts](./.github/scripts/)
+  - [Goto `.ci/scripts/` to view all Bun Shell scripts](./.ci/scripts/)
   - [View detailed documentation](./.github/READMEFIRST.md)
 - Our service gets deployed to two environments (production & staging) to our Kubernetes cluster (doc update WIP). We containerize the main application with [Docker](https://www.docker.com/) and monitor metrics & logs with [Prometheus](https://prometheus.io/) & [OpenSearch](https://opensearch.org/) which get fed to [Grafana](https://grafana.com/).
-  - [Goto `.github/scripts/redeploy/` to view Bun Shell redeploy scripts](./.github/scripts/redeploy/)
+  - [Goto `.ci/scripts/redeploy/` to view Bun Shell redeploy scripts](./.ci/scripts/redeploy/)
   - [Goto `infra/`](./infra/)
   - [View detailed documentation](./infra/README.md)
   - [View observability documentation](https://docs.patinanetwork.org/codebloom/observability/)

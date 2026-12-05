@@ -2,7 +2,7 @@
 
 This directory holds the Codebloom infrastructure code. That includes workflows & composite actions directly interfacing with [GitHub Actions](https://github.com/features/actions) as well as scripts written in [TypeScript](https://www.typescriptlang.org/) and [Bun Shell](https://bun.com/docs/runtime/shell) to handle more complex logic.
 
-[View `.github/scripts` which includes it's own documentation](./scripts/)
+[View `.ci/scripts` which includes it's own documentation](../.ci/scripts/)
 
 ## Structure
 

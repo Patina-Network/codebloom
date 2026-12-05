@@ -1,5 +1,5 @@
 /**
- * See https://github.com/tahminator/codebloom/blob/main/.github/scripts/utils/upload.ts
+ * See https://github.com/Patina-Network/codebloom/blob/main/.ci/scripts/utils/upload.ts
  * for test exclusion usages.
  */
 
