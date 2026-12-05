@@ -7,11 +7,13 @@ import static org.mockito.Mockito.*;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import java.awt.Color;
 import java.time.LocalDateTime;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
 import net.dv8tion.jda.api.entities.MessageEmbed;
 import net.dv8tion.jda.api.utils.messages.MessageCreateData;
 import org.junit.jupiter.api.AfterEach;
@@ -20,11 +22,13 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.patinanetwork.codebloom.common.db.models.discord.DiscordClub;
 import org.patinanetwork.codebloom.common.db.models.discord.DiscordClubMetadata;
+import org.patinanetwork.codebloom.common.db.models.discord.DiscordOutbox;
 import org.patinanetwork.codebloom.common.db.models.leaderboard.Leaderboard;
 import org.patinanetwork.codebloom.common.db.models.user.User;
 import org.patinanetwork.codebloom.common.db.models.user.UserWithScore;
 import org.patinanetwork.codebloom.common.db.models.usertag.Tag;
 import org.patinanetwork.codebloom.common.db.repos.discord.club.DiscordClubRepository;
+import org.patinanetwork.codebloom.common.db.repos.discord.outbox.DiscordOutboxRepository;
 import org.patinanetwork.codebloom.common.db.repos.leaderboard.LeaderboardRepository;
 import org.patinanetwork.codebloom.common.db.repos.leaderboard.options.LeaderboardFilterOptions;
 import org.patinanetwork.codebloom.common.db.repos.user.UserRepository;
@@ -33,7 +37,6 @@ import org.patinanetwork.codebloom.common.dto.refresh.RefreshResultDto;
 import org.patinanetwork.codebloom.common.page.Indexed;
 import org.patinanetwork.codebloom.common.url.ServerUrlUtils;
 import org.patinanetwork.codebloom.jda.client.JDAClient;
-import org.patinanetwork.codebloom.jda.client.options.EmbeddedDirectMessageOptions;
 import org.patinanetwork.codebloom.jda.client.options.EmbeddedImagesMessageOptions;
 import org.patinanetwork.codebloom.jda.properties.FeatureFlagConfiguration;
 import org.slf4j.LoggerFactory;
@@ -48,6 +51,7 @@ public class DiscordClubManagerTest {
     private LeaderboardManager leaderboardManager = mock(LeaderboardManager.class);
     private FeatureFlagConfiguration featureFlagConfiguration = mock(FeatureFlagConfiguration.class);
     private DiscordClubManager discordClubManager;
+    private DiscordOutboxRepository discordOutboxRepository = mock(DiscordOutboxRepository.class);
 
     private ListAppender<ILoggingEvent> logWatcher;
 
@@ -60,7 +64,8 @@ public class DiscordClubManagerTest {
                 discordClubRepository,
                 userRepository,
                 leaderboardManager,
-                featureFlagConfiguration);
+                featureFlagConfiguration,
+                discordOutboxRepository);
 
         logWatcher = new ListAppender<>();
         logWatcher.start();
@@ -82,7 +87,15 @@ public class DiscordClubManagerTest {
         discordClubManager.sendLeaderboardCompletedDiscordMessageToAllClubs();
 
         verify(discordClubRepository).getAllActiveDiscordClubs();
-        verify(jdaClient).sendEmbedWithImages(any(EmbeddedImagesMessageOptions.class));
+        DiscordOutbox message = captureCompletedMessages().getFirst();
+        assertEquals("completed:leaderboard-id:" + mockClub.getId(), message.getIdempotencyKey());
+        assertEquals(Optional.of(mockClub.getId()), message.getClubId());
+        assertEquals(Optional.empty(), message.getUserId());
+        assertTrue(message.getTitle().contains("Final Leaderboard Score for Test Club"));
+        assertEquals(Optional.of("Codebloom - LeetCode Leaderboard for Test Club"), message.getFooterText());
+        assertEquals(Optional.of("http://localhost:3000/favicon.ico"), message.getFooterIcon());
+        assertEquals(new Color(69, 129, 103).getRGB(), message.getColor());
+        verifyNoInteractions(jdaClient);
     }
 
     @Test
@@ -92,7 +105,7 @@ public class DiscordClubManagerTest {
         discordClubManager.sendLeaderboardCompletedDiscordMessageToAllClubs();
 
         verify(discordClubRepository).getAllActiveDiscordClubs();
-        verify(jdaClient, never()).sendEmbedWithImages(any());
+        verifyNoInteractions(discordOutboxRepository);
     }
 
     @Test
@@ -106,7 +119,7 @@ public class DiscordClubManagerTest {
         discordClubManager.sendLeaderboardCompletedDiscordMessageToAllClubs();
 
         verify(discordClubRepository).getAllActiveDiscordClubs();
-        verify(jdaClient, times(2)).sendEmbedWithImages(any(EmbeddedImagesMessageOptions.class));
+        verify(discordOutboxRepository, times(2)).createAll(anyList());
     }
 
     @Test
@@ -118,7 +131,7 @@ public class DiscordClubManagerTest {
 
         discordClubManager.sendLeaderboardCompletedDiscordMessageToAllClubs();
 
-        verify(jdaClient, never()).sendEmbedWithImages(any());
+        verifyNoInteractions(discordOutboxRepository);
     }
 
     @Test
@@ -129,10 +142,17 @@ public class DiscordClubManagerTest {
 
         setupMockLeaderboardDataWithExpiration();
 
-        discordClubManager.sendWeeklyLeaderboardUpdateDiscordMessageToAllClubs();
+        List<String> failed = discordClubManager.sendWeeklyLeaderboardUpdateDiscordMessageToAllClubs();
 
         verify(discordClubRepository).getAllActiveDiscordClubs();
-        verify(jdaClient).sendEmbedWithImages(any(EmbeddedImagesMessageOptions.class));
+        assertTrue(failed.isEmpty());
+        DiscordOutbox message = captureMessage();
+        assertTrue(message.getIdempotencyKey().matches("weekly:" + mockClub.getId() + ":\\d{4}-W\\d{2}"));
+        assertEquals(Optional.of(mockClub.getId()), message.getClubId());
+        assertEquals(Optional.empty(), message.getUserId());
+        assertTrue(message.getTitle().contains("Weekly Leaderboard Update for Test Club"));
+        assertTrue(message.getDescription().contains("Here is a weekly update"));
+        verifyNoInteractions(jdaClient);
     }
 
     @Test
@@ -142,7 +162,7 @@ public class DiscordClubManagerTest {
         discordClubManager.sendWeeklyLeaderboardUpdateDiscordMessageToAllClubs();
 
         verify(discordClubRepository).getAllActiveDiscordClubs();
-        verify(jdaClient, never()).sendEmbedWithImages(any());
+        verifyNoInteractions(discordOutboxRepository);
     }
 
     @Test
@@ -152,9 +172,10 @@ public class DiscordClubManagerTest {
 
         setupMockLeaderboardDataWithExpiration();
 
-        discordClubManager.sendWeeklyLeaderboardUpdateDiscordMessageToAllClubs();
+        List<String> failed = discordClubManager.sendWeeklyLeaderboardUpdateDiscordMessageToAllClubs();
 
-        verify(jdaClient, never()).sendEmbedWithImages(any());
+        assertTrue(failed.isEmpty());
+        verifyNoInteractions(discordOutboxRepository);
     }
 
     @Test
@@ -168,7 +189,7 @@ public class DiscordClubManagerTest {
         discordClubManager.sendWeeklyLeaderboardUpdateDiscordMessageToAllClubs();
 
         verify(discordClubRepository).getAllActiveDiscordClubs();
-        verify(jdaClient).sendEmbedWithImages(any(EmbeddedImagesMessageOptions.class));
+        verify(discordOutboxRepository).createDiscordOutbox(any(DiscordOutbox.class));
     }
 
     @Test
@@ -181,7 +202,11 @@ public class DiscordClubManagerTest {
         discordClubManager.sendLeaderboardCompletedDiscordMessageToAllClubs();
 
         verify(discordClubRepository).getAllActiveDiscordClubs();
-        verify(jdaClient).sendEmbedWithImages(any(EmbeddedImagesMessageOptions.class));
+        String description = captureCompletedMessages().getFirst().getDescription();
+        assertTrue(description.contains("<@discord1>"));
+        assertTrue(description.contains("<@discord3>"));
+        assertFalse(description.contains("<@discord2>"));
+        assertFalse(description.contains("<@discord4>"));
     }
 
     @Test
@@ -194,12 +219,10 @@ public class DiscordClubManagerTest {
 
         discordClubManager.sendLeaderboardCompletedDiscordMessageToAllClubs();
 
-        ArgumentCaptor<EmbeddedImagesMessageOptions> captor =
-                ArgumentCaptor.forClass(EmbeddedImagesMessageOptions.class);
-        verify(jdaClient).sendEmbedWithImages(captor.capture());
-        verify(jdaClient, never()).sendDirectMessageEmbed(anyString(), any(EmbeddedDirectMessageOptions.class));
+        List<DiscordOutbox> messages = captureCompletedMessages();
+        assertEquals(1, messages.size());
 
-        String description = captor.getValue().getDescription();
+        String description = messages.getFirst().getDescription();
         assertTrue(description.contains("No one claimed a spot on this leaderboard"));
         assertFalse(description.contains("CONGRATS TO THE WINNERS"));
         assertFalse(description.contains("🥇"));
@@ -218,8 +241,11 @@ public class DiscordClubManagerTest {
         discordClubManager.sendWeeklyLeaderboardUpdateDiscordMessageToAllClubs();
 
         verify(discordClubRepository).getAllActiveDiscordClubs();
-        verify(jdaClient).sendEmbedWithImages(any(EmbeddedImagesMessageOptions.class));
-        verify(jdaClient, never()).sendDirectMessageEmbed(any(String.class), any(EmbeddedDirectMessageOptions.class));
+        String description = captureMessage().getDescription();
+        assertTrue(description.contains("<@discord1>"));
+        assertTrue(description.contains("<@discord3>"));
+        assertFalse(description.contains("<@discord2>"));
+        assertFalse(description.contains("<@discord4>"));
     }
 
     @Test
@@ -232,12 +258,7 @@ public class DiscordClubManagerTest {
 
         discordClubManager.sendWeeklyLeaderboardUpdateDiscordMessageToAllClubs();
 
-        ArgumentCaptor<EmbeddedImagesMessageOptions> captor =
-                ArgumentCaptor.forClass(EmbeddedImagesMessageOptions.class);
-        verify(jdaClient).sendEmbedWithImages(captor.capture());
-        verify(jdaClient, never()).sendDirectMessageEmbed(anyString(), any(EmbeddedDirectMessageOptions.class));
-
-        String description = captor.getValue().getDescription();
+        String description = captureMessage().getDescription();
         assertTrue(description.contains("no scores yet"));
         assertFalse(description.contains("🥇"));
         assertFalse(description.contains("🥈"));
@@ -254,21 +275,16 @@ public class DiscordClubManagerTest {
 
         discordClubManager.sendLeaderboardCompletedDiscordMessageToAllClubs();
 
-        ArgumentCaptor<EmbeddedImagesMessageOptions> leaderboardCaptor =
-                ArgumentCaptor.forClass(EmbeddedImagesMessageOptions.class);
-        ArgumentCaptor<String> idCaptor = ArgumentCaptor.forClass(String.class);
-        ArgumentCaptor<EmbeddedDirectMessageOptions> embedCaptor =
-                ArgumentCaptor.forClass(EmbeddedDirectMessageOptions.class);
-        verify(jdaClient).sendEmbedWithImages(leaderboardCaptor.capture());
-        verify(jdaClient).sendDirectMessageEmbed(idCaptor.capture(), embedCaptor.capture());
+        List<DiscordOutbox> messages = captureCompletedMessages();
+        assertEquals(2, messages.size());
 
-        String leaderboardDescription = leaderboardCaptor.getValue().getDescription();
+        String leaderboardDescription = messages.getFirst().getDescription();
         assertTrue(leaderboardDescription.contains("🥇"));
         assertFalse(leaderboardDescription.contains("🥈"));
         assertFalse(leaderboardDescription.contains("🥉"));
 
-        assertEquals("discord1", idCaptor.getValue());
-        assertTrue(embedCaptor.getValue().getTitle().contains("🥇"));
+        assertWinnerMessage(messages.get(1), mockClub, "user1", "🥇");
+        verifyNoInteractions(jdaClient);
     }
 
     @Test
@@ -281,8 +297,9 @@ public class DiscordClubManagerTest {
 
         discordClubManager.sendLeaderboardCompletedDiscordMessageToAllClubs();
 
-        verify(jdaClient).sendEmbedWithImages(any(EmbeddedImagesMessageOptions.class));
-        verify(jdaClient, never()).sendDirectMessageEmbed(anyString(), any(EmbeddedDirectMessageOptions.class));
+        List<DiscordOutbox> messages = captureCompletedMessages();
+        assertEquals(1, messages.size());
+        assertEquals(Optional.empty(), messages.getFirst().getUserId());
     }
 
     @Test
@@ -295,23 +312,17 @@ public class DiscordClubManagerTest {
 
         discordClubManager.sendLeaderboardCompletedDiscordMessageToAllClubs();
 
-        ArgumentCaptor<EmbeddedImagesMessageOptions> leaderboardCaptor =
-                ArgumentCaptor.forClass(EmbeddedImagesMessageOptions.class);
-        ArgumentCaptor<String> idCaptor = ArgumentCaptor.forClass(String.class);
-        ArgumentCaptor<EmbeddedDirectMessageOptions> embedCaptor =
-                ArgumentCaptor.forClass(EmbeddedDirectMessageOptions.class);
+        List<DiscordOutbox> messages = captureCompletedMessages();
+        assertEquals(3, messages.size());
 
-        verify(jdaClient).sendEmbedWithImages(leaderboardCaptor.capture());
-        verify(jdaClient, times(2)).sendDirectMessageEmbed(idCaptor.capture(), embedCaptor.capture());
-
-        String leaderboardDescription = leaderboardCaptor.getValue().getDescription();
+        String leaderboardDescription = messages.getFirst().getDescription();
         assertTrue(leaderboardDescription.contains("🥇"));
         assertTrue(leaderboardDescription.contains("🥈"));
         assertFalse(leaderboardDescription.contains("🥉"));
 
-        assertEquals(List.of("discord1", "discord2"), idCaptor.getAllValues());
-        assertTrue(embedCaptor.getAllValues().get(0).getTitle().contains("🥇"));
-        assertTrue(embedCaptor.getAllValues().get(1).getTitle().contains("🥈"));
+        assertWinnerMessage(messages.get(1), mockClub, "user1", "🥇");
+        assertWinnerMessage(messages.get(2), mockClub, "user2", "🥈");
+        verifyNoInteractions(jdaClient);
     }
 
     @Test
@@ -324,11 +335,7 @@ public class DiscordClubManagerTest {
 
         discordClubManager.sendWeeklyLeaderboardUpdateDiscordMessageToAllClubs();
 
-        ArgumentCaptor<EmbeddedImagesMessageOptions> captor =
-                ArgumentCaptor.forClass(EmbeddedImagesMessageOptions.class);
-        verify(jdaClient).sendEmbedWithImages(captor.capture());
-
-        String description = captor.getValue().getDescription();
+        String description = captureMessage().getDescription();
         assertTrue(description.contains("🥇"));
         assertFalse(description.contains("🥈"));
         assertFalse(description.contains("🥉"));
@@ -344,11 +351,7 @@ public class DiscordClubManagerTest {
 
         discordClubManager.sendWeeklyLeaderboardUpdateDiscordMessageToAllClubs();
 
-        ArgumentCaptor<EmbeddedImagesMessageOptions> captor =
-                ArgumentCaptor.forClass(EmbeddedImagesMessageOptions.class);
-        verify(jdaClient).sendEmbedWithImages(captor.capture());
-
-        String description = captor.getValue().getDescription();
+        String description = captureMessage().getDescription();
         assertTrue(description.contains("🥇"));
         assertTrue(description.contains("🥈"));
         assertFalse(description.contains("🥉"));
@@ -409,6 +412,8 @@ public class DiscordClubManagerTest {
     void testSendTestEmbedMessageToClubSuccess() {
         DiscordClub mockClub = createMockDiscordClub("Test Club", Tag.Rpi);
 
+        when(jdaClient.sendEmbedWithImages(any())).thenReturn(CompletableFuture.completedFuture("message-id"));
+
         boolean result = discordClubManager.sendTestEmbedMessageToClub(mockClub);
         assertTrue(result);
 
@@ -416,6 +421,7 @@ public class DiscordClubManagerTest {
                 ArgumentCaptor.forClass(EmbeddedImagesMessageOptions.class);
         verify(jdaClient).sendEmbedWithImages(captor.capture());
 
+        verifyNoInteractions(discordOutboxRepository);
         String description = captor.getValue().getDescription();
         assertTrue(description.contains("test message"));
     }
@@ -573,7 +579,7 @@ public class DiscordClubManagerTest {
         List<String> failed = discordClubManager.sendAnnouncementDiscordMessageToAllClubs("hello");
 
         assertTrue(failed.isEmpty());
-        verify(jdaClient, never()).sendEmbedWithImages(any());
+        verifyNoInteractions(discordOutboxRepository);
     }
 
     @Test
@@ -585,20 +591,21 @@ public class DiscordClubManagerTest {
 
         assertTrue(failed.isEmpty());
 
-        ArgumentCaptor<EmbeddedImagesMessageOptions> captor =
-                ArgumentCaptor.forClass(EmbeddedImagesMessageOptions.class);
-        verify(jdaClient).sendEmbedWithImages(captor.capture());
+        DiscordOutbox message = captureMessage();
+        assertEquals(Optional.of(mockClub.getId()), message.getClubId());
+        assertEquals(Optional.empty(), message.getUserId());
 
-        assertEquals("big news", captor.getValue().getDescription());
-        assertEquals("Announcement for Club 1", captor.getValue().getTitle());
+        assertEquals("big news", message.getDescription());
+        assertEquals("Announcement for Club 1", message.getTitle());
+        verifyNoInteractions(jdaClient);
     }
 
     @Test
-    void testSendAnnouncementDiscordMessageToAllClubsJdaThrowsReturnsClubName() {
+    void testSendAnnouncementDiscordMessageToAllClubsQueueFailureReturnsClubName() {
         DiscordClub mockClub = createMockDiscordClub("Broken Club", Tag.Rpi);
         when(discordClubRepository.getAllActiveDiscordClubs()).thenReturn(Arrays.asList(mockClub));
 
-        doThrow(new RuntimeException()).when(jdaClient).sendEmbedWithImages(any(EmbeddedImagesMessageOptions.class));
+        doThrow(new RuntimeException()).when(discordOutboxRepository).createDiscordOutbox(any(DiscordOutbox.class));
 
         List<String> failed = discordClubManager.sendAnnouncementDiscordMessageToAllClubs("hello");
 
@@ -617,7 +624,97 @@ public class DiscordClubManagerTest {
         List<String> failed = discordClubManager.sendAnnouncementDiscordMessageToAllClubs("hello");
 
         assertEquals(List.of("Bad Club"), failed);
-        verify(jdaClient, times(1)).sendEmbedWithImages(any(EmbeddedImagesMessageOptions.class));
+        verify(discordOutboxRepository).createDiscordOutbox(any(DiscordOutbox.class));
+    }
+
+    @Test
+    void testSendLeaderboardCompletedDiscordMessageQueueFailureDoesNotStopOtherClubs() {
+        DiscordClub club1 = createMockDiscordClub("Club 1", Tag.Rpi);
+        DiscordClub club2 = createMockDiscordClub("Club 2", Tag.Baruch);
+        when(club2.getId()).thenReturn("club-id-2");
+        when(discordClubRepository.getAllActiveDiscordClubs()).thenReturn(List.of(club1, club2));
+        setupMockLeaderboardData();
+        when(discordOutboxRepository.createAll(anyList()))
+                .thenThrow(new RuntimeException())
+                .thenReturn(1);
+
+        discordClubManager.sendLeaderboardCompletedDiscordMessageToAllClubs();
+
+        verify(discordOutboxRepository)
+                .createAll(argThat(messages -> messages.getFirst().getClubId().equals(Optional.of("club-id-2"))));
+        verify(discordOutboxRepository, times(2)).createAll(anyList());
+    }
+
+    @Test
+    void testSendWeeklyLeaderboardUpdateDiscordMessageQueueFailureReturnsClubName() {
+        DiscordClub badClub = createMockDiscordClub("Bad Club", Tag.Rpi);
+        DiscordClub goodClub = createMockDiscordClub("Good Club", Tag.Baruch);
+        when(goodClub.getId()).thenReturn("club-id-2");
+        when(discordClubRepository.getAllActiveDiscordClubs()).thenReturn(List.of(badClub, goodClub));
+        when(discordClubRepository.getDiscordClubByGuildId(anyString())).thenReturn(Optional.of(goodClub));
+        setupMockLeaderboardDataWithExpiration();
+        when(discordOutboxRepository.createDiscordOutbox(any(DiscordOutbox.class)))
+                .thenThrow(new RuntimeException())
+                .thenReturn(true);
+
+        List<String> failed = discordClubManager.sendWeeklyLeaderboardUpdateDiscordMessageToAllClubs();
+
+        assertEquals(List.of("Bad Club"), failed);
+        verify(discordOutboxRepository)
+                .createDiscordOutbox(argThat(message -> message.getClubId().equals(Optional.of("club-id-2"))));
+    }
+
+    @Test
+    void testSendTestEmbedMessageToClubFailedFuture() {
+        DiscordClub mockClub = createMockDiscordClub("Test Club", Tag.Rpi);
+        when(jdaClient.sendEmbedWithImages(any()))
+                .thenReturn(CompletableFuture.failedFuture(new IllegalStateException("Guild does not exist")));
+
+        assertFalse(discordClubManager.sendTestEmbedMessageToClub(mockClub));
+    }
+
+    @Test
+    void testSendAnnouncementDiscordMessageToAllClubsUsesOneIdPerRequest() {
+        DiscordClub club1 = createMockDiscordClub("Club 1", Tag.Rpi);
+        DiscordClub club2 = createMockDiscordClub("Club 2", Tag.Baruch);
+        when(club1.getId()).thenReturn("club-id-1");
+        when(club2.getId()).thenReturn("club-id-2");
+        when(discordClubRepository.getAllActiveDiscordClubs()).thenReturn(List.of(club1, club2));
+
+        discordClubManager.sendAnnouncementDiscordMessageToAllClubs("hello");
+        discordClubManager.sendAnnouncementDiscordMessageToAllClubs("hello");
+
+        ArgumentCaptor<DiscordOutbox> captor = ArgumentCaptor.forClass(DiscordOutbox.class);
+        verify(discordOutboxRepository, times(4)).createDiscordOutbox(captor.capture());
+        List<String[]> keys = captor.getAllValues().stream()
+                .map(message -> message.getIdempotencyKey().split(":"))
+                .toList();
+        assertEquals("announcement", keys.get(0)[0]);
+        assertEquals("club-id-1", keys.get(0)[2]);
+        assertEquals("club-id-2", keys.get(1)[2]);
+        assertEquals(keys.get(0)[1], keys.get(1)[1]);
+        assertEquals(keys.get(2)[1], keys.get(3)[1]);
+        assertNotEquals(keys.get(0)[1], keys.get(2)[1]);
+    }
+
+    private DiscordOutbox captureMessage() {
+        ArgumentCaptor<DiscordOutbox> captor = ArgumentCaptor.forClass(DiscordOutbox.class);
+        verify(discordOutboxRepository).createDiscordOutbox(captor.capture());
+        return captor.getValue();
+    }
+
+    private List<DiscordOutbox> captureCompletedMessages() {
+        ArgumentCaptor<List<DiscordOutbox>> captor = ArgumentCaptor.captor();
+        verify(discordOutboxRepository).createAll(captor.capture());
+        return captor.getValue();
+    }
+
+    private void assertWinnerMessage(
+            final DiscordOutbox message, final DiscordClub club, final String userId, final String medal) {
+        assertEquals("winner:leaderboard-id:%s:%s".formatted(club.getId(), userId), message.getIdempotencyKey());
+        assertEquals(Optional.of(userId), message.getUserId());
+        assertEquals(Optional.empty(), message.getClubId());
+        assertTrue(message.getTitle().contains(medal));
     }
 
     private DiscordClub createMockDiscordClub(final String name, final Tag tag) {
@@ -699,14 +796,17 @@ public class DiscordClubManagerTest {
 
     private List<UserWithScore> createMockUsers() {
         UserWithScore user1 = mock(UserWithScore.class);
+        when(user1.getId()).thenReturn("user1");
         when(user1.getDiscordId()).thenReturn("discord1");
         when(user1.getTotalScore()).thenReturn(100);
 
         UserWithScore user2 = mock(UserWithScore.class);
+        when(user2.getId()).thenReturn("user2");
         when(user2.getDiscordId()).thenReturn("discord2");
         when(user2.getTotalScore()).thenReturn(80);
 
         UserWithScore user3 = mock(UserWithScore.class);
+        when(user3.getId()).thenReturn("user3");
         when(user3.getDiscordId()).thenReturn("discord3");
         when(user3.getTotalScore()).thenReturn(60);
 
@@ -715,18 +815,22 @@ public class DiscordClubManagerTest {
 
     private List<UserWithScore> createMockUsersWithMixedScores() {
         UserWithScore user1 = mock(UserWithScore.class);
+        when(user1.getId()).thenReturn("user1");
         when(user1.getDiscordId()).thenReturn("discord1");
         when(user1.getTotalScore()).thenReturn(100);
 
         UserWithScore user2 = mock(UserWithScore.class);
+        when(user2.getId()).thenReturn("user2");
         when(user2.getDiscordId()).thenReturn("discord2");
         when(user2.getTotalScore()).thenReturn(0);
 
         UserWithScore user3 = mock(UserWithScore.class);
+        when(user3.getId()).thenReturn("user3");
         when(user3.getDiscordId()).thenReturn("discord3");
         when(user3.getTotalScore()).thenReturn(50);
 
         UserWithScore user4 = mock(UserWithScore.class);
+        when(user4.getId()).thenReturn("user4");
         when(user4.getDiscordId()).thenReturn("discord4");
         when(user4.getTotalScore()).thenReturn(0);
 
@@ -735,14 +839,17 @@ public class DiscordClubManagerTest {
 
     private List<UserWithScore> createMockUsersAllZeroScores() {
         UserWithScore user1 = mock(UserWithScore.class);
+        when(user1.getId()).thenReturn("user1");
         when(user1.getDiscordId()).thenReturn("discord1");
         when(user1.getTotalScore()).thenReturn(0);
 
         UserWithScore user2 = mock(UserWithScore.class);
+        when(user2.getId()).thenReturn("user2");
         when(user2.getDiscordId()).thenReturn("discord2");
         when(user2.getTotalScore()).thenReturn(0);
 
         UserWithScore user3 = mock(UserWithScore.class);
+        when(user3.getId()).thenReturn("user3");
         when(user3.getDiscordId()).thenReturn("discord3");
         when(user3.getTotalScore()).thenReturn(0);
 
@@ -803,6 +910,7 @@ public class DiscordClubManagerTest {
 
     private List<UserWithScore> createMockUsersOneUser() {
         UserWithScore user1 = mock(UserWithScore.class);
+        when(user1.getId()).thenReturn("user1");
         when(user1.getDiscordId()).thenReturn("discord1");
         when(user1.getTotalScore()).thenReturn(100);
 
@@ -811,10 +919,12 @@ public class DiscordClubManagerTest {
 
     private List<UserWithScore> createMockUsersTwoUsers() {
         UserWithScore user1 = mock(UserWithScore.class);
+        when(user1.getId()).thenReturn("user1");
         when(user1.getDiscordId()).thenReturn("discord1");
         when(user1.getTotalScore()).thenReturn(100);
 
         UserWithScore user2 = mock(UserWithScore.class);
+        when(user2.getId()).thenReturn("user2");
         when(user2.getDiscordId()).thenReturn("discord2");
         when(user2.getTotalScore()).thenReturn(80);
 
