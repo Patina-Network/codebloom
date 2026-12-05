@@ -1,6 +1,7 @@
 package org.patinanetwork.codebloom.jda.client.options;
 
 import java.awt.Color;
+import java.util.Optional;
 import lombok.Builder;
 import lombok.Getter;
 
@@ -12,4 +13,7 @@ public class EmbeddedDirectMessageOptions {
     private String footerText;
     private String footerIcon;
     private Color color;
+
+    @Builder.Default
+    private Optional<String> nonce = Optional.empty();
 }

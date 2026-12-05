@@ -3,6 +3,7 @@ package org.patinanetwork.codebloom.jda;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -16,10 +17,14 @@ import static org.mockito.Mockito.when;
 
 import java.awt.Color;
 import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.function.Function;
 import net.dv8tion.jda.api.JDA;
 import net.dv8tion.jda.api.entities.Guild;
 import net.dv8tion.jda.api.entities.Member;
+import net.dv8tion.jda.api.entities.Message;
 import net.dv8tion.jda.api.entities.MessageEmbed;
 import net.dv8tion.jda.api.entities.User;
 import net.dv8tion.jda.api.entities.channel.concrete.PrivateChannel;
@@ -115,8 +120,9 @@ public class JDAClientTest {
         setupOptions();
         when(jda.getGuilds()).thenReturn(List.of());
 
-        client.sendEmbedWithImage(options);
+        CompletableFuture<String> future = client.sendEmbedWithImage(options);
 
+        assertFailedWithMessage(future, "Guild 123456789 does not exist.");
         verify(jda).getGuilds();
         verifyNoMoreInteractions(jda);
     }
@@ -130,8 +136,9 @@ public class JDAClientTest {
 
         when(guild.getTextChannelById(anyLong())).thenReturn(null);
 
-        client.sendEmbedWithImage(options);
+        CompletableFuture<String> future = client.sendEmbedWithImage(options);
 
+        assertFailedWithMessage(future, "Channel 987654321 does not exist on guild 123456789.");
         verify(guild).getTextChannelById(987654321L);
     }
 
@@ -141,20 +148,47 @@ public class JDAClientTest {
 
         Guild guild = mock(Guild.class);
         TextChannel channel = mock(TextChannel.class);
+        Message message = mock(Message.class);
 
         when(guild.getId()).thenReturn("123456789");
         when(jda.getGuilds()).thenReturn(List.of(guild));
         when(guild.getTextChannelById(987654321L)).thenReturn(channel);
+        when(message.getId()).thenReturn("1");
 
         MessageCreateAction action = mock(MessageCreateAction.class);
         when(channel.sendFiles(any(FileUpload.class))).thenReturn(action);
         when(action.setEmbeds(any(MessageEmbed.class))).thenReturn(action);
+        when(action.submit()).thenReturn(CompletableFuture.completedFuture(message));
 
-        client.sendEmbedWithImage(options);
+        CompletableFuture<String> future = client.sendEmbedWithImage(options);
+
+        assertEquals("1", future.join());
 
         verify(channel).sendFiles(any(FileUpload.class));
         verify(action).setEmbeds(any(MessageEmbed.class));
-        verify(action).queue();
+        verify(action).submit();
+    }
+
+    @Test
+    void testSendEmbedWithImageFailure() {
+        setupOptions();
+
+        Guild guild = mock(Guild.class);
+        TextChannel channel = mock(TextChannel.class);
+        MessageCreateAction action = mock(MessageCreateAction.class);
+        RuntimeException error = new RuntimeException("Discord unavailable");
+
+        when(guild.getId()).thenReturn("123456789");
+        when(jda.getGuilds()).thenReturn(List.of(guild));
+        when(guild.getTextChannelById(987654321L)).thenReturn(channel);
+        when(channel.sendFiles(any(FileUpload.class))).thenReturn(action);
+        when(action.setEmbeds(any(MessageEmbed.class))).thenReturn(action);
+        when(action.submit()).thenReturn(CompletableFuture.failedFuture(error));
+
+        CompletableFuture<String> future = client.sendEmbedWithImage(options);
+
+        CompletionException thrown = assertThrows(CompletionException.class, future::join);
+        assertSame(error, thrown.getCause());
     }
 
     @Test
@@ -162,8 +196,9 @@ public class JDAClientTest {
         setupImagesOptions();
         when(jda.getGuilds()).thenReturn(List.of());
 
-        client.sendEmbedWithImages(imagesOptions);
+        CompletableFuture<String> future = client.sendEmbedWithImages(imagesOptions);
 
+        assertFailedWithMessage(future, "Guild 123456789 does not exist.");
         verify(jda).getGuilds();
         verifyNoMoreInteractions(jda);
     }
@@ -177,8 +212,9 @@ public class JDAClientTest {
 
         when(guild.getTextChannelById(anyLong())).thenReturn(null);
 
-        client.sendEmbedWithImages(imagesOptions);
+        CompletableFuture<String> future = client.sendEmbedWithImages(imagesOptions);
 
+        assertFailedWithMessage(future, "Channel 987654321 does not exist on guild 123456789.");
         verify(guild).getTextChannelById(987654321L);
     }
 
@@ -188,16 +224,22 @@ public class JDAClientTest {
 
         Guild guild = mock(Guild.class);
         TextChannel channel = mock(TextChannel.class);
+        Message message = mock(Message.class);
 
         when(guild.getId()).thenReturn("123456789");
         when(jda.getGuilds()).thenReturn(List.of(guild));
         when(guild.getTextChannelById(987654321L)).thenReturn(channel);
+        when(message.getId()).thenReturn("1");
 
         MessageCreateAction action = mock(MessageCreateAction.class);
         when(channel.sendMessageEmbeds(anyList())).thenReturn(action);
         when(action.setFiles(anyList())).thenReturn(action);
+        when(action.submit()).thenReturn(CompletableFuture.completedFuture(message));
 
-        client.sendEmbedWithImages(imagesOptions);
+        CompletableFuture<String> future = client.sendEmbedWithImages(imagesOptions);
+
+        assertEquals("1", future.join());
+        verify(action).submit();
 
         ArgumentCaptor<List<MessageEmbed>> embedsCaptor = ArgumentCaptor.forClass(List.class);
         verify(channel).sendMessageEmbeds(embedsCaptor.capture());
@@ -206,6 +248,28 @@ public class JDAClientTest {
         assertNotNull(embeds);
 
         verify(action).setFiles(anyList());
+    }
+
+    @Test
+    void testSendEmbedWithImagesFailure() {
+        setupImagesOptions();
+
+        Guild guild = mock(Guild.class);
+        TextChannel channel = mock(TextChannel.class);
+        MessageCreateAction action = mock(MessageCreateAction.class);
+        RuntimeException error = new RuntimeException("Discord unavailable");
+
+        when(guild.getId()).thenReturn("123456789");
+        when(jda.getGuilds()).thenReturn(List.of(guild));
+        when(guild.getTextChannelById(987654321L)).thenReturn(channel);
+        when(channel.sendMessageEmbeds(anyList())).thenReturn(action);
+        when(action.setFiles(anyList())).thenReturn(action);
+        when(action.submit()).thenReturn(CompletableFuture.failedFuture(error));
+
+        CompletableFuture<String> future = client.sendEmbedWithImages(imagesOptions);
+
+        CompletionException thrown = assertThrows(CompletionException.class, future::join);
+        assertSame(error, thrown.getCause());
     }
 
     @Test
@@ -226,14 +290,20 @@ public class JDAClientTest {
     @SuppressWarnings("unchecked")
     void testDirectMessageWithEmbedSuccess() {
         setupDirectOptions();
+        when(privateChannel.sendMessageEmbeds(any(MessageEmbed.class))).thenReturn(mock(MessageCreateAction.class));
 
         CacheRestAction<User> action = mock(CacheRestAction.class);
+        Message message = mock(Message.class);
         when(jda.retrieveUserById("user123")).thenReturn(action);
+        when(message.getId()).thenReturn("1");
         doReturn(action).when(action).flatMap(any());
+        doReturn(CompletableFuture.completedFuture(message)).when(action).submit();
 
-        client.sendDirectMessageEmbed("user123", directOptions);
+        CompletableFuture<String> future = client.sendDirectMessageEmbed("user123", directOptions);
 
-        verify(action).queue(any(), any());
+        assertEquals("1", future.join());
+        verify(action).submit();
+
         runFlatMapSteps(action, user, privateChannel);
         verify(user).openPrivateChannel();
 
@@ -247,6 +317,28 @@ public class JDAClientTest {
         assertEquals(Color.BLACK, embed.getColor());
         assertEquals("Footer", embed.getFooter().getText());
         assertEquals("https://example.com/icon.png", embed.getFooter().getIconUrl());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void testDirectMessageWithEmbedFailure() {
+        setupDirectOptions();
+
+        CacheRestAction<User> action = mock(CacheRestAction.class);
+        RuntimeException error = new RuntimeException("DMs disabled");
+        when(jda.retrieveUserById("user123")).thenReturn(action);
+        doReturn(action).when(action).flatMap(any());
+        doReturn(CompletableFuture.failedFuture(error)).when(action).submit();
+
+        CompletableFuture<String> future = client.sendDirectMessageEmbed("user123", directOptions);
+
+        CompletionException thrown = assertThrows(CompletionException.class, future::join);
+        assertSame(error, thrown.getCause());
+    }
+
+    private static void assertFailedWithMessage(final CompletableFuture<String> future, final String message) {
+        CompletionException thrown = assertThrows(CompletionException.class, future::join);
+        assertEquals(message, thrown.getCause().getMessage());
     }
 
     @SuppressWarnings("unchecked")
@@ -290,5 +382,26 @@ public class JDAClientTest {
         when(directOptions.getFooterText()).thenReturn("Footer");
         when(directOptions.getFooterIcon()).thenReturn("https://example.com/icon.png");
         when(directOptions.getColor()).thenReturn(Color.BLACK);
+    }
+
+    @Test
+    void testSendEmbedWithImagesSetsNonce() {
+        setupImagesOptions();
+        when(imagesOptions.getNonce()).thenReturn(Optional.of("123"));
+
+        Guild guild = mock(Guild.class);
+        TextChannel channel = mock(TextChannel.class);
+        Message message = mock(Message.class);
+        when(guild.getId()).thenReturn("123456789");
+        when(jda.getGuilds()).thenReturn(List.of(guild));
+        when(guild.getTextChannelById(987654321L)).thenReturn(channel);
+        when(message.getId()).thenReturn("1");
+
+        MessageCreateAction action = mock(MessageCreateAction.class);
+        when(channel.sendMessageEmbeds(anyList())).thenReturn(action);
+        when(action.submit()).thenReturn(CompletableFuture.completedFuture(message));
+
+        assertEquals("1", client.sendEmbedWithImages(imagesOptions).join());
+        verify(action).setNonce("123");
     }
 }
