@@ -332,9 +332,9 @@ public class AdminController {
     }
 
     @Operation(
-            summary = "Sends announcement to all clubs' discord channels",
+            summary = "Queues announcement to all clubs' discord channels",
             description =
-                    "Sends an embedded message to the leaderboard channels of all guilds associated with their clubs. Only accessible to admins.")
+                    "Queues an embedded message to the leaderboard channels of all guilds associated with their clubs. Only accessible to admins.")
     @PostMapping("/discord/announcement/")
     public ResponseEntity<ApiResponder<Empty>> sendDiscordAnnouncement(
             @Valid @RequestBody final CreateDiscordAnnouncementBody createDiscordAnnouncementBody,
@@ -345,11 +345,11 @@ public class AdminController {
 
         if (!failedClubs.isEmpty()) {
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(ApiResponder.failure("Announcement failed to send to: %s. Check logs for details."
+                    .body(ApiResponder.failure("Announcement failed to queue for: %s. Check logs for details."
                             .formatted(String.join(", ", failedClubs))));
         }
 
-        return ResponseEntity.ok(ApiResponder.success("Announcement successfully sent to all clubs!", Empty.of()));
+        return ResponseEntity.ok(ApiResponder.success("Announcement successfully queued for all clubs!", Empty.of()));
     }
 
     @Operation(

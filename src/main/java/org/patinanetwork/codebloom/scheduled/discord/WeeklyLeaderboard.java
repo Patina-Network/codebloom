@@ -35,10 +35,14 @@ public class WeeklyLeaderboard {
 
         log.info("WeeklyLeaderboard triggered.");
         try {
-            discordClubManager.sendWeeklyLeaderboardUpdateDiscordMessageToAllClubs();
+            var failedClubs = discordClubManager.sendWeeklyLeaderboardUpdateDiscordMessageToAllClubs();
+            if (!failedClubs.isEmpty()) {
+                log.error("WeeklyLeaderboard failed for clubs {}, retrying on next run", failedClubs);
+                return;
+            }
+            weeklyMessageRepository.createLatestWeeklyMessage();
         } catch (Exception e) {
             log.error("WeeklyLeaderboard failed", e);
         }
-        weeklyMessageRepository.createLatestWeeklyMessage();
     }
 }
