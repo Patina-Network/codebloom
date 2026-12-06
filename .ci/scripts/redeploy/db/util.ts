@@ -2,6 +2,7 @@ import { $ } from "bun";
 
 import type { Environment } from "@/types";
 
+import { hasDbChanges } from "@/utils/db-changes";
 import { getEnvVariablesByPrefix } from "@/utils/env";
 
 export async function _migrateDb({
@@ -11,16 +12,9 @@ export async function _migrateDb({
   environment: Environment;
   sha?: string;
 }): Promise<"success" | "skipped"> {
-  if (environment === "staging") {
-    await $`git fetch origin main:main`;
-    const diffOutput = await $`git diff --name-only main...${sha}`.text();
-    const files = diffOutput.split("\n");
-
-    const hasDbChanges = files.some((file) => file.startsWith("db/"));
-    if (!hasDbChanges) {
-      console.log("in staging, skipping db migration.");
-      return "skipped";
-    }
+  if (environment === "staging" && !(await hasDbChanges(sha))) {
+    console.log("in staging, skipping db migration.");
+    return "skipped";
   }
 
   const migratorEnv = getEnvVariablesByPrefix("DB_MIGRATIOR_");
