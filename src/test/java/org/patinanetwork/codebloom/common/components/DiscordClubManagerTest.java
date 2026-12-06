@@ -686,15 +686,15 @@ public class DiscordClubManagerTest {
 
         ArgumentCaptor<DiscordOutbox> captor = ArgumentCaptor.forClass(DiscordOutbox.class);
         verify(discordOutboxRepository, times(4)).createDiscordOutbox(captor.capture());
-        List<String[]> keys = captor.getAllValues().stream()
-                .map(message -> message.getIdempotencyKey().split(":"))
+        List<String> keys = captor.getAllValues().stream()
+                .map(DiscordOutbox::getIdempotencyKey)
                 .toList();
-        assertEquals("announcement", keys.get(0)[0]);
-        assertEquals("club-id-1", keys.get(0)[2]);
-        assertEquals("club-id-2", keys.get(1)[2]);
-        assertEquals(keys.get(0)[1], keys.get(1)[1]);
-        assertEquals(keys.get(2)[1], keys.get(3)[1]);
-        assertNotEquals(keys.get(0)[1], keys.get(2)[1]);
+        assertTrue(keys.get(0).startsWith("announcement:"));
+        assertTrue(keys.get(0).endsWith(":club-id-1"));
+        assertTrue(keys.get(1).endsWith(":club-id-2"));
+        // same text on the same day yields the same key, so the outbox dedupes it
+        assertEquals(keys.get(0), keys.get(2));
+        assertEquals(keys.get(1), keys.get(3));
     }
 
     private DiscordOutbox captureMessage() {
