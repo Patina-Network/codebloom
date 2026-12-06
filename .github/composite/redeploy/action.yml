@@ -28,6 +28,7 @@ runs:
     - name: Setup CI
       uses: tahminator/pipeline/actions/setup@aa4f2ffcca89a9dcad96c1eac1e57b5a533f8c26 # 1.0.100
       with:
+        GITHUB_SCRIPTS_DIR: ./.ci/scripts
         LINT_CI: true
         SECRETS: ${{ inputs.SECRETS }}
         HEADSCALE_ADDRESS: ${{ inputs.HEADSCALE_ADDRESS }}
@@ -43,6 +44,6 @@ runs:
     - name: Run script
       shell: bash
       run: |
-        bun run .github/scripts/redeploy \
+        bun run .ci/scripts/redeploy \
             --environment="${{ inputs.ENVIRONMENT }}" \
             --sha="${{ inputs.SHA }}"

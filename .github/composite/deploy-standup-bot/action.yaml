@@ -21,7 +21,7 @@ runs:
         - name: Deploy standup-bot image tag
           shell: bash
           run: |
-            bun run .github/scripts/redeploy \
+            bun run .ci/scripts/redeploy \
                 --environment="${{ inputs.ENVIRONMENT }}" \
                 --sha="${{ steps.build-image.outputs.tag }}" \
                 --type="standup-bot"

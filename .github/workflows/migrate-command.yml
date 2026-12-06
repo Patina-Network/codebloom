@@ -55,6 +55,7 @@ jobs:
       - name: Setup CI
         uses: tahminator/pipeline/actions/setup@aa4f2ffcca89a9dcad96c1eac1e57b5a533f8c26 # 1.0.100
         with:
+          GITHUB_SCRIPTS_DIR: ./.ci/scripts
           LINT_CI: true
           SECRETS: ${{ toJSON(secrets) }}
           HEADSCALE_ADDRESS: ${{ secrets.HEADSCALE_ADDRESS }}
@@ -68,4 +69,4 @@ jobs:
             ~/repository
 
       - name: Apply staging database migrations
-        run: bun run .github/scripts/redeploy/db/index.ts --sha="${{ steps.pr-head.outputs.result }}" --username="${{ inputs.author }}" --runUrl="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+        run: bun run .ci/scripts/redeploy/db/index.ts --sha="${{ steps.pr-head.outputs.result }}" --username="${{ inputs.author }}" --runUrl="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"

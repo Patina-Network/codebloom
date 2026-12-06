@@ -26,6 +26,7 @@ jobs:
       - name: Setup pipeline
         uses: tahminator/pipeline/actions/setup@aa4f2ffcca89a9dcad96c1eac1e57b5a533f8c26 # 1.0.100
         with:
+          GITHUB_SCRIPTS_DIR: ./.ci/scripts
           LINT_CI: true
 
       - name: Slash Command Dispatch
@@ -33,4 +34,4 @@ jobs:
         with:
           APP_ID: ${{ secrets._GITHUB_APP_APP_ID }}
           PRIVATE_KEY: ${{ secrets._GITHUB_APP_PEM_CONTENT }}
-          DYNAMIC_COMMANDS_BUN_SCRIPT: .github/scripts/load-slash-commands/index.ts
+          DYNAMIC_COMMANDS_BUN_SCRIPT: .ci/scripts/load-slash-commands/index.ts

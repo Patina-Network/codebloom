@@ -16,6 +16,7 @@ runs:
     - name: Setup CI
       uses: tahminator/pipeline/actions/setup@a424f92d486342e1255fcdf377a7569eb230aabe # 1.0.97
       with:
+        GITHUB_SCRIPTS_DIR: ./.ci/scripts
         LINT_CI: true
         SECRETS: ${{ inputs.SECRETS }}
         INSTALL_JAVA: true
@@ -37,7 +38,7 @@ runs:
 
     - name: Run script
       shell: bash
-      run: bun run .github/scripts/test/run-backend-tests --should-upload-coverage=${{ inputs.UPLOAD_TEST_COV }}
+      run: bun run .ci/scripts/test/run-backend-tests --should-upload-coverage=${{ inputs.UPLOAD_TEST_COV }}
 
     - name: Publish Junit Report
       uses: mikepenz/action-junit-report@v6

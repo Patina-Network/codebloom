@@ -1,11 +1,13 @@
-# `.github/scripts`
+bun scripts must end up in `.ci/` until https://github.com/dependabot/dependabot-core/issues/15237 is fixed
+
+# `.ci/scripts`
 
 This directory contains helper scripts that are used in our CI/CD workflows. These scripts are written in [TypeScript](https://www.typescriptlang.org/) and [Bun Shell](https://bun.com/docs/runtime/shell).
 
 ## Structure
 
 ```
-.github/scripts
+.ci/scripts
 ├── build-image                         # helps build image and (optionally) deploy to Docker Hub
 ├── copy-prod-db                        # helps copy prod db to staging db
 ├── help-message                        # leaves one-time comment in PR indicating all possible slash commands
@@ -35,15 +37,15 @@ This directory contains helper scripts that are used in our CI/CD workflows. The
 To run a script, simply use the following snippet below:
 
 ```bash
-bun run .github/scripts/redeploy/index.ts
+bun run .ci/scripts/redeploy/index.ts
 
 # or use shorthand since it's an index.ts file
 
-bun run .github/scripts/redeploy
+bun run .ci/scripts/redeploy
 
 # you do not need to call `dotenvx run --` before calling Bun Shell scripts. they already have a way to
 # parse env files and use them as a JS object at runtime (masked in GitHub Actions).
 
 # if you need to explicitly pass in an environment variable, do it like so
-ENVIRONMENT=staging bun run .github/scripts/redeploy
+ENVIRONMENT=staging bun run .ci/scripts/redeploy
 ```

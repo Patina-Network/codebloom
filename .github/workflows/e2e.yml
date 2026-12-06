@@ -38,6 +38,7 @@ jobs:
       - name: Setup CI
         uses: tahminator/pipeline/actions/setup@aa4f2ffcca89a9dcad96c1eac1e57b5a533f8c26 # 1.0.100
         with:
+          GITHUB_SCRIPTS_DIR: ./.ci/scripts
           LINT_CI: true
           SECRETS: ${{ toJSON(secrets) }}
           HEADSCALE_ADDRESS: ${{ secrets.HEADSCALE_ADDRESS }}
@@ -65,4 +66,4 @@ jobs:
           SKIP_DISCORD: ${{ inputs.skip_discord || false }}
           PR_HEAD_SHA: ${{ inputs.ref || '' }}
           ACTION_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: bun run .github/scripts/test/run-e2e-tests.ts --skip-discord-message="$SKIP_DISCORD" --action-url="$ACTION_URL" --sha="$PR_HEAD_SHA"
+        run: bun run .ci/scripts/test/run-e2e-tests.ts --skip-discord-message="$SKIP_DISCORD" --action-url="$ACTION_URL" --sha="$PR_HEAD_SHA"
