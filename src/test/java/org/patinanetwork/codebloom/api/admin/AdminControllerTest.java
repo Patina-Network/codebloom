@@ -530,7 +530,7 @@ public class AdminControllerTest {
         assertNotNull(response.getBody());
         assertFalse(response.getBody().isSuccess());
         assertEquals(
-                "Announcement failed to send to: Club A, Club B. Check logs for details.",
+                "Announcement failed to queue for: Club A, Club B. Check logs for details.",
                 response.getBody().getMessage());
     }
 
@@ -548,7 +548,7 @@ public class AdminControllerTest {
         assertNotNull(response.getBody());
         assertTrue(response.getBody().isSuccess());
         assertEquals(
-                "Announcement successfully sent to all clubs!",
+                "Announcement successfully queued for all clubs!",
                 response.getBody().getMessage());
     }
 

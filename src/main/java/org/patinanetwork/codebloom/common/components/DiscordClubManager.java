@@ -3,18 +3,24 @@ package org.patinanetwork.codebloom.common.components;
 import java.awt.Color;
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.time.temporal.IsoFields;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 import lombok.extern.slf4j.Slf4j;
 import net.dv8tion.jda.api.EmbedBuilder;
 import net.dv8tion.jda.api.entities.MessageEmbed;
 import net.dv8tion.jda.api.utils.messages.MessageCreateData;
 import org.patinanetwork.codebloom.common.db.models.discord.DiscordClub;
 import org.patinanetwork.codebloom.common.db.models.discord.DiscordClubMetadata;
+import org.patinanetwork.codebloom.common.db.models.discord.DiscordOutbox;
 import org.patinanetwork.codebloom.common.db.models.leaderboard.Leaderboard;
 import org.patinanetwork.codebloom.common.db.models.user.User;
 import org.patinanetwork.codebloom.common.db.models.user.UserWithScore;
 import org.patinanetwork.codebloom.common.db.repos.discord.club.DiscordClubRepository;
+import org.patinanetwork.codebloom.common.db.repos.discord.outbox.DiscordOutboxRepository;
 import org.patinanetwork.codebloom.common.db.repos.leaderboard.LeaderboardRepository;
 import org.patinanetwork.codebloom.common.db.repos.leaderboard.options.LeaderboardFilterGenerator;
 import org.patinanetwork.codebloom.common.db.repos.leaderboard.options.LeaderboardFilterOptions;
@@ -26,7 +32,6 @@ import org.patinanetwork.codebloom.common.time.StandardizedLocalDateTime;
 import org.patinanetwork.codebloom.common.url.ServerUrlUtils;
 import org.patinanetwork.codebloom.common.utils.leaderboard.LeaderboardUtils;
 import org.patinanetwork.codebloom.jda.client.JDAClient;
-import org.patinanetwork.codebloom.jda.client.options.EmbeddedDirectMessageOptions;
 import org.patinanetwork.codebloom.jda.client.options.EmbeddedImagesMessageOptions;
 import org.patinanetwork.codebloom.jda.properties.FeatureFlagConfiguration;
 import org.springframework.stereotype.Component;
@@ -42,6 +47,7 @@ public class DiscordClubManager {
     private final ServerUrlUtils serverUrlUtils;
     private final LeaderboardManager leaderboardManager;
     private final FeatureFlagConfiguration featureFlagConfiguration;
+    private final DiscordOutboxRepository discordOutboxRepository;
 
     public DiscordClubManager(
             final ServerUrlUtils serverUrlUtils,
@@ -50,7 +56,8 @@ public class DiscordClubManager {
             final DiscordClubRepository discordClubRepository,
             final UserRepository userRepository,
             final LeaderboardManager leaderboardManager,
-            final FeatureFlagConfiguration featureFlagConfiguration) {
+            final FeatureFlagConfiguration featureFlagConfiguration,
+            final DiscordOutboxRepository discordOutboxRepository) {
         this.serverUrlUtils = serverUrlUtils;
         this.jdaClient = jdaClient;
         this.leaderboardRepository = leaderboardRepository;
@@ -58,6 +65,7 @@ public class DiscordClubManager {
         this.userRepository = userRepository;
         this.leaderboardManager = leaderboardManager;
         this.featureFlagConfiguration = featureFlagConfiguration;
+        this.discordOutboxRepository = discordOutboxRepository;
     }
 
     private static final String[] MEDAL_EMOJIS = {"🥇", "🥈", "🥉"};
@@ -84,8 +92,20 @@ public class DiscordClubManager {
         return sb.toString();
     }
 
-    private void sendWinnerDiscordMessage(
+    private DiscordOutbox.DiscordOutboxBuilder outboxMessage(
+            final DiscordClub club, final String idempotencyKey, final String title, final String description) {
+        return DiscordOutbox.builder()
+                .idempotencyKey(idempotencyKey)
+                .title(title)
+                .description(description)
+                .footerText(Optional.of("Codebloom - LeetCode Leaderboard for %s".formatted(club.getName())))
+                .footerIcon(Optional.of("%s/favicon.ico".formatted(serverUrlUtils.getUrl())))
+                .color(new Color(69, 129, 103).getRGB());
+    }
+
+    private List<DiscordOutbox> buildWinnerDiscordMessages(
             final DiscordClub club, final Leaderboard leaderboard, final List<UserWithScore> winners) {
+        var messages = new ArrayList<DiscordOutbox>();
         for (int i = 0; i < Math.min(winners.size(), 3); i++) {
             final UserWithScore winner = winners.get(i);
             String description = """
@@ -110,16 +130,15 @@ public class DiscordClubManager {
                             serverUrlUtils.getUrl(),
                             leaderboard.getId(),
                             club.getTag().name().toLowerCase());
-            jdaClient.sendDirectMessageEmbed(
-                    winner.getDiscordId(),
-                    EmbeddedDirectMessageOptions.builder()
-                            .title("%s You placed #%d on %s!".formatted(MEDAL_EMOJIS[i], i + 1, leaderboard.getName()))
-                            .description(description)
-                            .footerText("Codebloom - LeetCode Leaderboard for %s".formatted(club.getName()))
-                            .footerIcon("%s/favicon.ico".formatted(serverUrlUtils.getUrl()))
-                            .color(new Color(69, 129, 103))
-                            .build());
+            messages.add(outboxMessage(
+                            club,
+                            "winner:%s:%s:%s".formatted(leaderboard.getId(), club.getId(), winner.getId()),
+                            "%s You placed #%d on %s!".formatted(MEDAL_EMOJIS[i], i + 1, leaderboard.getName()),
+                            description)
+                    .userId(Optional.of(winner.getId()))
+                    .build());
         }
+        return messages;
     }
 
     /**
@@ -186,70 +205,56 @@ public class DiscordClubManager {
                 return;
             }
 
-            jdaClient.sendEmbedWithImages(EmbeddedImagesMessageOptions.builder()
-                    .guildId(Long.valueOf(guildId.get()))
-                    .channelId(Long.valueOf(channelId.get()))
-                    .description(description)
-                    .title("🏆🏆🏆 %s - Final Leaderboard Score for %s"
-                            .formatted(currentLeaderboard.get().getName(), club.getName()))
-                    .footerText("Codebloom - LeetCode Leaderboard for %s".formatted(club.getName()))
-                    .footerIcon("%s/favicon.ico".formatted(serverUrlUtils.getUrl()))
-                    .color(new Color(69, 129, 103))
+            var messages = new ArrayList<DiscordOutbox>();
+            messages.add(outboxMessage(
+                            club,
+                            "completed:%s:%s".formatted(currentLeaderboard.get().getId(), club.getId()),
+                            "🏆🏆🏆 %s - Final Leaderboard Score for %s"
+                                    .formatted(currentLeaderboard.get().getName(), club.getName()),
+                            description)
+                    .clubId(Optional.of(club.getId()))
                     .build());
             if (featureFlagConfiguration.isMessageWinners()) {
-                sendWinnerDiscordMessage(club, currentLeaderboard.get(), users);
+                messages.addAll(buildWinnerDiscordMessages(club, currentLeaderboard.get(), users));
             }
+            discordOutboxRepository.createAll(messages);
         } catch (Exception e) {
             log.error("Exception thrown in DiscordClubManager", e);
         }
     }
 
-    private void sendWeeklyLeaderboardUpdateDiscordMessage(final DiscordClub club) {
+    private boolean sendWeeklyLeaderboardUpdateDiscordMessage(final DiscordClub club) {
         try {
-            var guildIdOpt = club.getDiscordClubMetadata().flatMap(DiscordClubMetadata::getGuildId);
-            var channelIdOpt = club.getDiscordClubMetadata().flatMap(DiscordClubMetadata::getLeaderboardChannelId);
+            var guildId = club.getDiscordClubMetadata().flatMap(DiscordClubMetadata::getGuildId);
+            var channelId = club.getDiscordClubMetadata().flatMap(DiscordClubMetadata::getLeaderboardChannelId);
 
-            if (guildIdOpt.isEmpty() || channelIdOpt.isEmpty()) {
+            if (guildId.isEmpty() || channelId.isEmpty()) {
                 log.error("club {} is skipped because of missing metadata", club.getName());
-                return;
+                // Retrying cannot fix missing metadata, so this is a skip rather than a failure.
+                return true;
             }
 
-            String guildId = guildIdOpt.get();
-            String channelId = channelIdOpt.get();
+            MessageEmbed embed = buildLeaderboardMessageForClub(guildId.get(), true)
+                    .getEmbeds()
+                    .get(0);
+            LocalDateTime now = StandardizedLocalDateTime.now();
 
-            MessageCreateData messageData = buildLeaderboardMessageForClub(guildId, true);
-
-            if (messageData == null
-                    || messageData.getEmbeds() == null
-                    || messageData.getEmbeds().isEmpty()) {
-                log.error("No embed returned from buildLeaderboardMessageForClub for guildId={}", guildId);
-                return;
-            }
-
-            MessageEmbed embed = messageData.getEmbeds().get(0);
-
-            jdaClient.sendEmbedWithImages(EmbeddedImagesMessageOptions.builder()
-                    .guildId(Long.valueOf(guildId))
-                    .channelId(Long.valueOf(channelId))
-                    .description(defaultIfNull(embed.getDescription()))
-                    .title(defaultIfNull(embed.getTitle()))
-                    .footerText(
-                            embed.getFooter() == null
-                                    ? null
-                                    : defaultIfNull(embed.getFooter().getText()))
-                    .footerIcon(
-                            embed.getFooter() == null
-                                    ? null
-                                    : defaultIfNull(embed.getFooter().getIconUrl()))
-                    .color(embed.getColor() == null ? new Color(69, 129, 103) : embed.getColor())
+            discordOutboxRepository.createDiscordOutbox(outboxMessage(
+                            club,
+                            "weekly:%s:%d-W%02d"
+                                    .formatted(
+                                            club.getId(),
+                                            now.get(IsoFields.WEEK_BASED_YEAR),
+                                            now.get(IsoFields.WEEK_OF_WEEK_BASED_YEAR)),
+                            embed.getTitle(),
+                            embed.getDescription())
+                    .clubId(Optional.of(club.getId()))
                     .build());
+            return true;
         } catch (Exception e) {
-            log.error("Error in DiscordClubManager when sending weekly leaderboard", e);
+            log.error("Error in DiscordClubManager when queueing weekly leaderboard for {}", club.getName(), e);
+            return false;
         }
-    }
-
-    private static String defaultIfNull(final String s) {
-        return s == null ? "" : s;
     }
 
     public void sendLeaderboardCompletedDiscordMessageToAllClubs() {
@@ -257,9 +262,13 @@ public class DiscordClubManager {
         discordClubs.forEach(this::sendLeaderboardCompletedDiscordMessage);
     }
 
-    public void sendWeeklyLeaderboardUpdateDiscordMessageToAllClubs() {
+    // return names of clubs whose message could not be queued
+    public List<String> sendWeeklyLeaderboardUpdateDiscordMessageToAllClubs() {
         var discordClubs = discordClubRepository.getAllActiveDiscordClubs();
-        discordClubs.forEach(this::sendWeeklyLeaderboardUpdateDiscordMessage);
+        return discordClubs.stream()
+                .filter(club -> !sendWeeklyLeaderboardUpdateDiscordMessage(club))
+                .map(DiscordClub::getName)
+                .toList();
     }
 
     public MessageCreateData buildLeaderboardMessageForClub(String guildId, boolean isWeekly) {
@@ -391,15 +400,18 @@ public class DiscordClubManager {
                 log.warn("Missing guildId or leaderboardChannelId for club {}", club.getId());
                 return false;
             }
-            jdaClient.sendEmbedWithImages(EmbeddedImagesMessageOptions.builder()
-                    .guildId(Long.valueOf(guildIdOpt.get()))
-                    .channelId(Long.valueOf(channelIdOpt.get()))
-                    .description(description)
-                    .title("Message for %s".formatted(club.getName()))
-                    .footerText("Codebloom - LeetCode Leaderboard for %s".formatted(club.getName()))
-                    .footerIcon("%s/favicon.ico".formatted(serverUrlUtils.getUrl()))
-                    .color(new Color(69, 129, 103))
-                    .build());
+            jdaClient
+                    .sendEmbedWithImages(EmbeddedImagesMessageOptions.builder()
+                            .guildId(Long.valueOf(guildIdOpt.get()))
+                            .channelId(Long.valueOf(channelIdOpt.get()))
+                            .description(description)
+                            .title("Message for %s".formatted(club.getName()))
+                            .footerText("Codebloom - LeetCode Leaderboard for %s".formatted(club.getName()))
+                            .footerIcon("%s/favicon.ico".formatted(serverUrlUtils.getUrl()))
+                            .color(new Color(69, 129, 103))
+                            .build())
+                    .orTimeout(30, TimeUnit.SECONDS)
+                    .join();
             return true;
         } catch (Exception e) {
             log.error("Error in DiscordClubManager when sending test message", e);
@@ -411,7 +423,8 @@ public class DiscordClubManager {
         return jdaClient.deleteMessageById(channelId, messageId);
     }
 
-    private boolean sendAnnouncementDiscordMessage(final DiscordClub club, final String announcement) {
+    private boolean sendAnnouncementDiscordMessage(
+            final DiscordClub club, final String announcement, final String announcementId) {
         try {
             var guildId = club.getDiscordClubMetadata().flatMap(DiscordClubMetadata::getGuildId);
             var channelId = club.getDiscordClubMetadata().flatMap(DiscordClubMetadata::getLeaderboardChannelId);
@@ -419,14 +432,12 @@ public class DiscordClubManager {
                 log.warn("Missing guildId or leaderboardChannelId for club {}", club.getId());
                 return false;
             }
-            jdaClient.sendEmbedWithImages(EmbeddedImagesMessageOptions.builder()
-                    .guildId(Long.valueOf(guildId.get()))
-                    .channelId(Long.valueOf(channelId.get()))
-                    .description(announcement)
-                    .title("Announcement for %s".formatted(club.getName()))
-                    .footerText("Codebloom - LeetCode Leaderboard for %s".formatted(club.getName()))
-                    .footerIcon("%s/favicon.ico".formatted(serverUrlUtils.getUrl()))
-                    .color(new Color(69, 129, 103))
+            discordOutboxRepository.createDiscordOutbox(outboxMessage(
+                            club,
+                            "announcement:%s:%s".formatted(announcementId, club.getId()),
+                            "Announcement for %s".formatted(club.getName()),
+                            announcement)
+                    .clubId(Optional.of(club.getId()))
                     .build());
         } catch (Exception e) {
             log.error("Error in DiscordClubManager when sending announcement to club {}", club.getName(), e);
@@ -436,9 +447,10 @@ public class DiscordClubManager {
     }
 
     public List<String> sendAnnouncementDiscordMessageToAllClubs(final String announcement) {
+        String announcementId = UUID.randomUUID().toString();
         var discordClubs = discordClubRepository.getAllActiveDiscordClubs();
         return discordClubs.stream()
-                .filter(club -> !sendAnnouncementDiscordMessage(club, announcement))
+                .filter(club -> !sendAnnouncementDiscordMessage(club, announcement, announcementId))
                 .map(DiscordClub::getName)
                 .toList();
     }
