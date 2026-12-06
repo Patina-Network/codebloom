@@ -1,13 +1,13 @@
 package org.patinanetwork.codebloom.common.components;
 
 import java.awt.Color;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.temporal.IsoFields;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import lombok.extern.slf4j.Slf4j;
 import net.dv8tion.jda.api.EmbedBuilder;
@@ -35,6 +35,7 @@ import org.patinanetwork.codebloom.jda.client.JDAClient;
 import org.patinanetwork.codebloom.jda.client.options.EmbeddedImagesMessageOptions;
 import org.patinanetwork.codebloom.jda.properties.FeatureFlagConfiguration;
 import org.springframework.stereotype.Component;
+import org.springframework.util.DigestUtils;
 
 @Component
 @Slf4j
@@ -228,9 +229,17 @@ public class DiscordClubManager {
             var guildId = club.getDiscordClubMetadata().flatMap(DiscordClubMetadata::getGuildId);
             var channelId = club.getDiscordClubMetadata().flatMap(DiscordClubMetadata::getLeaderboardChannelId);
 
+            // Retrying cannot fix missing metadata, so this is a skip rather than a failure.
             if (guildId.isEmpty() || channelId.isEmpty()) {
                 log.error("club {} is skipped because of missing metadata", club.getName());
-                // Retrying cannot fix missing metadata, so this is a skip rather than a failure.
+                return true;
+            }
+            if (leaderboardRepository.getRecentLeaderboardMetadata().isEmpty()) {
+                log.warn("club {} is skipped because there is no recent leaderboard", club.getName());
+                return true;
+            }
+            if (discordClubRepository.getDiscordClubByGuildId(guildId.get()).isEmpty()) {
+                log.warn("club {} is skipped because no club matches guildId {}", club.getName(), guildId.get());
                 return true;
             }
 
@@ -447,7 +456,10 @@ public class DiscordClubManager {
     }
 
     public List<String> sendAnnouncementDiscordMessageToAllClubs(final String announcement) {
-        String announcementId = UUID.randomUUID().toString();
+        String announcementId = "%s:%s"
+                .formatted(
+                        StandardizedLocalDateTime.now().toLocalDate(),
+                        DigestUtils.md5DigestAsHex(announcement.getBytes(StandardCharsets.UTF_8)));
         var discordClubs = discordClubRepository.getAllActiveDiscordClubs();
         return discordClubs.stream()
                 .filter(club -> !sendAnnouncementDiscordMessage(club, announcement, announcementId))
