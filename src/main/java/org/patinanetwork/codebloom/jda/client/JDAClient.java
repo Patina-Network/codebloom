@@ -118,17 +118,8 @@ public class JDAClient {
         return channel.sendFiles(FileUpload.fromData(options.getFileBytes(), options.getFileName()))
                 .setEmbeds(embed)
                 .submit()
-                .whenComplete((message, throwable) -> {
-                    if (throwable != null) {
-                        log.warn(
-                                "Failed to send embed to channel {} on guild {}",
-                                options.getChannelId(),
-                                options.getGuildId(),
-                                throwable);
-                    } else {
-                        log.info("Embed sent to channel {} on guild {}", options.getChannelId(), options.getGuildId());
-                    }
-                })
+                .whenComplete(
+                        (message, throwable) -> logSendResult(throwable, options.getGuildId(), options.getChannelId()))
                 .thenApply(message -> message.getId());
     }
 
@@ -146,59 +137,70 @@ public class JDAClient {
                     "Channel %d does not exist on guild %d.".formatted(options.getChannelId(), options.getGuildId())));
         }
 
-        List<byte[]> filesBytes = options.getFilesBytes();
-        List<String> fileNames = options.getFileNames();
-        List<FileUpload> uploads = new ArrayList<>();
-        List<MessageEmbed> embeds = new ArrayList<>();
+        var messageCreationAction = channel.sendMessageEmbeds(buildImageEmbeds(options));
 
-        EmbedBuilder baseEmbed = new EmbedBuilder()
+        List<FileUpload> uploads = buildImageUploads(options);
+        if (!uploads.isEmpty()) {
+            messageCreationAction.setFiles(uploads);
+        }
+        options.getNonce().ifPresent(messageCreationAction::setNonce);
+
+        return messageCreationAction
+                .submit()
+                .whenComplete(
+                        (message, throwable) -> logSendResult(throwable, options.getGuildId(), options.getChannelId()))
+                .thenApply(message -> message.getId());
+    }
+
+    private static boolean hasImages(final EmbeddedImagesMessageOptions options) {
+        return !CollectionUtils.isEmpty(options.getFileNames()) && !CollectionUtils.isEmpty(options.getFilesBytes());
+    }
+
+    private static List<MessageEmbed> buildImageEmbeds(final EmbeddedImagesMessageOptions options) {
+        List<MessageEmbed> embeds = new ArrayList<>();
+        embeds.add(new EmbedBuilder()
                 .setColor(options.getColor())
                 .setTitle(options.getTitle())
                 .setUrl("https://codebloom.patinanetwork.org")
                 .setDescription(options.getDescription())
-                .setFooter(options.getFooterText(), options.getFooterIcon());
+                .setFooter(options.getFooterText(), options.getFooterIcon())
+                .build());
 
-        embeds.add(baseEmbed.build());
-
-        if (!CollectionUtils.isEmpty(fileNames) && !CollectionUtils.isEmpty(filesBytes)) {
-            for (int i = 0; i < filesBytes.size(); i++) {
-                String name = (fileNames != null && i < fileNames.size()) ? fileNames.get(i) : "image" + i + ".png";
-                uploads.add(FileUpload.fromData(filesBytes.get(i), name));
-            }
-
-            for (int i = 0; i < fileNames.size(); i++) {
-                if (i == 0) {
-                    baseEmbed.setImage("attachment://" + fileNames.get(0));
-                } else {
-
-                    EmbedBuilder additionalEmbed = new EmbedBuilder()
-                            .setUrl("https://codebloom.patinanetwork.org")
-                            .setImage("attachment://" + fileNames.get(i));
-                    embeds.add(additionalEmbed.build());
-                }
-            }
+        if (!hasImages(options)) {
+            return embeds;
         }
 
-        var messageCreationAction = channel.sendMessageEmbeds(embeds);
+        options.getFileNames().stream()
+                .skip(1)
+                .map(name -> new EmbedBuilder()
+                        .setUrl("https://codebloom.patinanetwork.org")
+                        .setImage("attachment://" + name)
+                        .build())
+                .forEach(embeds::add);
+        return embeds;
+    }
 
-        if (!uploads.isEmpty()) {
-            messageCreationAction.setFiles(uploads);
+    private static List<FileUpload> buildImageUploads(final EmbeddedImagesMessageOptions options) {
+        if (!hasImages(options)) {
+            return List.of();
         }
 
-        return messageCreationAction
-                .submit()
-                .whenComplete((message, throwable) -> {
-                    if (throwable != null) {
-                        log.warn(
-                                "Failed to send embed to channel {} on guild {}",
-                                options.getChannelId(),
-                                options.getGuildId(),
-                                throwable);
-                    } else {
-                        log.info("Embed sent to channel {} on guild {}", options.getChannelId(), options.getGuildId());
-                    }
-                })
-                .thenApply(message -> message.getId());
+        List<String> fileNames = options.getFileNames();
+        List<byte[]> filesBytes = options.getFilesBytes();
+        List<FileUpload> uploads = new ArrayList<>();
+        for (int i = 0; i < filesBytes.size(); i++) {
+            String name = i < fileNames.size() ? fileNames.get(i) : "image" + i + ".png";
+            uploads.add(FileUpload.fromData(filesBytes.get(i), name));
+        }
+        return uploads;
+    }
+
+    private static void logSendResult(final Throwable throwable, final long guildId, final long channelId) {
+        if (throwable != null) {
+            log.warn("Failed to send embed to channel {} on guild {}", channelId, guildId, throwable);
+        } else {
+            log.info("Embed sent to channel {} on guild {}", channelId, guildId);
+        }
     }
 
     public boolean deleteMessageById(long channelId, long messageId) {
@@ -228,16 +230,22 @@ public class JDAClient {
 
         return jda.retrieveUserById(userId)
                 .flatMap(user -> user.openPrivateChannel())
-                .flatMap(channel -> channel.sendMessageEmbeds(embed.build()))
-                .submit()
-                .whenComplete((message, throwable) -> {
-                    if (throwable != null) {
-                        // User may have DMs disabled
-                        log.warn("Failed to DM user {}", userId, throwable);
-                    } else {
-                        log.info("DM sent to user {}", userId);
-                    }
+                .flatMap(channel -> {
+                    var action = channel.sendMessageEmbeds(embed.build());
+                    options.getNonce().ifPresent(action::setNonce);
+                    return action;
                 })
+                .submit()
+                .whenComplete((message, throwable) -> logDirectMessageResult(throwable, userId))
                 .thenApply(message -> message.getId());
+    }
+
+    private static void logDirectMessageResult(final Throwable throwable, final String userId) {
+        if (throwable != null) {
+            // User may have DMs disabled
+            log.warn("Failed to DM user {}", userId, throwable);
+        } else {
+            log.info("DM sent to user {}", userId);
+        }
     }
 }
