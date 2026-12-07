@@ -14,7 +14,7 @@ public class EmbeddedImagesMessageOptions {
     private String footerText;
     private String footerIcon;
     private Color color;
-    // Optional; Discord drops a repeat send with the same nonce for a few minutes. Max 25 chars.
+
     @Builder.Default
     private Optional<String> nonce = Optional.empty();
 

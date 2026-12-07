@@ -88,12 +88,7 @@ public class DiscordOutboxWorker {
         }
     }
 
-    /**
-     * Stable per outbox row, so every retry of a row sends the same nonce and Discord drops the repeat. Discord only
-     * remembers a nonce for a few minutes, so this does not cover a retry sent after that.
-     */
     static String nonce(final DiscordOutbox message) {
-        // Discord caps nonces at 25 chars; an unsigned long is at most 20.
         return Long.toUnsignedString(UUID.fromString(message.getId()).getMostSignificantBits());
     }
 
@@ -103,8 +98,6 @@ public class DiscordOutboxWorker {
         try {
             discordOutboxRepository.recoverStale(
                     StandardizedOffsetDateTime.now().minusMinutes(15), MAX_ATTEMPTS);
-            // Claim one message at a time, right before sending it. Claiming charges an attempt,
-            // so an early exit must never leave other claimed but unsent messages behind.
             for (int i = 0; i < BATCH_SIZE && !Thread.currentThread().isInterrupted(); i++) {
                 var claimed = discordOutboxRepository.claimBatch(1);
                 if (claimed.isEmpty()) {
@@ -128,8 +121,6 @@ public class DiscordOutboxWorker {
         } catch (Exception e) {
             log.error("Failed to send DiscordOutbox message {}", message.getId(), e);
             String error = e.toString();
-            // recoverStale only limits attempts for messages stuck in SENDING, such as after a crash.
-            // A failed send is handled here, so it needs its own check or it would be retried forever.
             if (message.getAttempts() >= MAX_ATTEMPTS) {
                 discordOutboxRepository.markFailed(message.getId(), message.getAttempts(), error);
             } else {
