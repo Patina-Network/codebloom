@@ -15,6 +15,11 @@ runs:
           ~/.m2
           ~/repository
 
+    - name: Run CI script unit tests
+      shell: bash
+      working-directory: .ci/scripts
+      run: bun test
+
     - name: Run script
       shell: bash
       run: bun .ci/scripts/test/run-backend-compile-tests
