@@ -210,7 +210,6 @@ public class DiscordOutboxWorkerTest {
         try {
             discordOutboxWorker.sendDiscordOutboxMessages();
         } finally {
-            // Clear the interrupt flag so it does not leak into other tests.
             Thread.interrupted();
         }
 

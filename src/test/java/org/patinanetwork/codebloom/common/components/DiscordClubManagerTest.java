@@ -692,7 +692,6 @@ public class DiscordClubManagerTest {
         assertTrue(keys.get(0).startsWith("announcement:"));
         assertTrue(keys.get(0).endsWith(":club-id-1"));
         assertTrue(keys.get(1).endsWith(":club-id-2"));
-        // same text on the same day yields the same key, so the outbox dedupes it
         assertEquals(keys.get(0), keys.get(2));
         assertEquals(keys.get(1), keys.get(3));
     }
