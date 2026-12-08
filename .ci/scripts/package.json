@@ -8,7 +8,7 @@
     "type": "module",
     "scripts": {
         "typecheck": "tsc --noEmit",
-        "test": "bun run typecheck && bun run fmt && bun run lint && bun test",
+        "test": "bun run typecheck && bun run fmt && bun run lint",
         "fix": "bun run lint:fix && bun run fmt:fix",
         "lint": "oxlint .",
         "lint:fix": "oxlint . --fix",

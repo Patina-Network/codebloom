@@ -2,7 +2,7 @@ import { $ } from "bun";
 
 import type { Environment } from "@/types";
 
-import { hasDbChanges } from "@/utils/db-changes";
+import { shouldSkipDbStep } from "@/utils/db-changes";
 import { getEnvVariablesByPrefix } from "@/utils/env";
 
 export async function _migrateDb({
@@ -10,10 +10,9 @@ export async function _migrateDb({
   sha,
 }: {
   environment: Environment;
-  sha?: string;
+  sha: string;
 }): Promise<"success" | "skipped"> {
-  if (environment === "staging" && !(await hasDbChanges(sha))) {
-    console.log("in staging, skipping db migration.");
+  if (await shouldSkipDbStep(environment, sha)) {
     return "skipped";
   }
 

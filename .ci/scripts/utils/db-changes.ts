@@ -1,10 +1,18 @@
 import { $ } from "bun";
 
-export function touchesDb(diffOutput: string): boolean {
-  return diffOutput.split("\n").some((file) => file.startsWith("db/"));
-}
+import type { Environment } from "@/types";
 
-export async function hasDbChanges(sha: string | undefined): Promise<boolean> {
+export async function shouldSkipDbStep(environment: Environment, sha: string): Promise<boolean> {
+  if (environment !== "staging") {
+    return false;
+  }
+
   await $`git fetch origin main:main`;
-  return touchesDb(await $`git diff --name-only main...${sha}`.text());
+  const changedDbFiles = await $`git diff --name-only main...${sha} -- :/db/`.text();
+  if (changedDbFiles.trim()) {
+    return false;
+  }
+
+  console.log("in staging, skipping db migration.");
+  return true;
 }

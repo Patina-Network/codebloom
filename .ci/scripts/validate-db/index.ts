@@ -4,7 +4,7 @@ import { hideBin } from "yargs/helpers";
 
 import type { Environment } from "@/types";
 
-import { hasDbChanges } from "@/utils/db-changes";
+import { shouldSkipDbStep } from "@/utils/db-changes";
 import { getEnvVariablesByPrefix } from "@/utils/env";
 
 const { environment, sha } = await yargs(hideBin(process.argv))
@@ -33,8 +33,7 @@ const { environment, sha } = await yargs(hideBin(process.argv))
 export async function main() {
   // make sure you checkout the repo first.
 
-  if (environment === "staging" && !(await hasDbChanges(sha))) {
-    console.log("in staging, skipping db migration.");
+  if (await shouldSkipDbStep(environment, sha)) {
     return;
   }
 
