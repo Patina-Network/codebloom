@@ -1,6 +1,12 @@
 package org.patinanetwork.codebloom.common.db.repos.user;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -9,7 +15,9 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -22,9 +30,12 @@ import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.TestMethodOrder;
+import org.patinanetwork.codebloom.common.db.models.question.Question;
+import org.patinanetwork.codebloom.common.db.models.question.QuestionDifficulty;
 import org.patinanetwork.codebloom.common.db.models.user.User;
 import org.patinanetwork.codebloom.common.db.models.user.UserMetrics;
 import org.patinanetwork.codebloom.common.db.repos.BaseRepositoryTest;
+import org.patinanetwork.codebloom.common.db.repos.question.QuestionRepository;
 import org.patinanetwork.codebloom.common.db.repos.user.options.UserMetricsFilterOptions;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -38,15 +49,58 @@ public class UserMetricsRepositoryTest extends BaseRepositoryTest {
 
     private UserMetricsRepository userMetricsRepository;
     private UserRepository userRepository;
+    private QuestionRepository questionRepository;
 
     private User testUser;
     private UserMetrics testUserMetrics;
 
+    private static final LocalDate SEED_DAY = LocalDate.of(2024, 1, 1);
+
+    private Question createQuestion(final LocalDate day, final int points) {
+        Question question = Question.builder()
+                .userId(testUser.getId())
+                .questionSlug("two-sum")
+                .questionTitle("Two Sum")
+                .questionDifficulty(QuestionDifficulty.Easy)
+                .questionNumber(1)
+                .questionLink("https://leetcode.com/problems/two-sum/")
+                .description(Optional.empty())
+                .pointsAwarded(Optional.of(points))
+                .acceptanceRate(0.8f)
+                .submittedAt(day.atTime(12, 0))
+                .runtime(Optional.empty())
+                .memory(Optional.empty())
+                .code(Optional.empty())
+                .language(Optional.empty())
+                .submissionId(Optional.empty())
+                .build();
+        return questionRepository.createQuestion(question);
+    }
+
+    private UserMetrics seedMetric(final LocalDate day, final int points) {
+        createQuestion(day, points);
+
+        userMetricsRepository.upsertDailyPoints(
+                testUser.getId(),
+                UserMetricsFilterOptions.builder()
+                        .from(day.atStartOfDay().atOffset(ZoneOffset.UTC))
+                        .to(day.plusDays(1).atStartOfDay().atOffset(ZoneOffset.UTC))
+                        .build());
+
+        return userMetricsRepository.findUserMetrics(testUser.getId(), UserMetricsFilterOptions.DEFAULT).stream()
+                .filter(m -> m.getCreatedAt().toLocalDate().equals(day))
+                .findFirst()
+                .orElseThrow(() -> new RuntimeException("Failed to seed user metrics for day: " + day));
+    }
+
     @Autowired
     public UserMetricsRepositoryTest(
-            final UserMetricsRepository userMetricsRepository, final UserRepository userRepository) {
+            final UserMetricsRepository userMetricsRepository,
+            final UserRepository userRepository,
+            final QuestionRepository questionRepository) {
         this.userMetricsRepository = userMetricsRepository;
         this.userRepository = userRepository;
+        this.questionRepository = questionRepository;
     }
 
     @BeforeAll
@@ -63,14 +117,11 @@ public class UserMetricsRepositoryTest extends BaseRepositoryTest {
                 .build();
         userRepository.createUser(testUser);
 
-        testUserMetrics =
-                UserMetrics.builder().userId(testUser.getId()).points(100).build();
-        userMetricsRepository.createUserMetrics(testUserMetrics);
+        testUserMetrics = seedMetric(SEED_DAY, 100);
 
         if (testUserMetrics.getId() == null) {
             fail("UserMetrics id was not set after creation");
         }
-
         if (testUserMetrics.getCreatedAt() == null) {
             fail("UserMetrics createdAt was not set after creation");
         }
@@ -116,9 +167,7 @@ public class UserMetricsRepositoryTest extends BaseRepositoryTest {
     @Test
     @Order(4)
     void testDeleteUserMetricsById() {
-        UserMetrics metricsToDelete =
-                UserMetrics.builder().userId(testUser.getId()).points(50).build();
-        userMetricsRepository.createUserMetrics(metricsToDelete);
+        UserMetrics metricsToDelete = seedMetric(SEED_DAY.plusDays(1), 50);
         assertNotNull(metricsToDelete.getId());
 
         String idToDelete = metricsToDelete.getId();
@@ -139,9 +188,7 @@ public class UserMetricsRepositoryTest extends BaseRepositoryTest {
     @Test
     @Order(5)
     void testFindUserMetricsExcludesSoftDeleted() {
-        UserMetrics metricsToDelete =
-                UserMetrics.builder().userId(testUser.getId()).points(75).build();
-        userMetricsRepository.createUserMetrics(metricsToDelete);
+        UserMetrics metricsToDelete = seedMetric(SEED_DAY.plusDays(2), 75);
 
         userMetricsRepository.deleteUserMetricsById(metricsToDelete.getId());
 
@@ -203,9 +250,7 @@ public class UserMetricsRepositoryTest extends BaseRepositoryTest {
     @Test
     @Order(11)
     void testFindUserMetricsByDateRangeExcludesSoftDeleted() {
-        UserMetrics metricsToDelete =
-                UserMetrics.builder().userId(testUser.getId()).points(25).build();
-        userMetricsRepository.createUserMetrics(metricsToDelete);
+        UserMetrics metricsToDelete = seedMetric(SEED_DAY.plusDays(3), 25);
         userMetricsRepository.deleteUserMetricsById(metricsToDelete.getId());
 
         OffsetDateTime before = metricsToDelete.getCreatedAt().minusSeconds(1);
@@ -234,12 +279,8 @@ public class UserMetricsRepositoryTest extends BaseRepositoryTest {
     @Test
     @Order(13)
     void testFindUserMetricsPaginatedReturnsCorrectPage() {
-        UserMetrics extra1 =
-                UserMetrics.builder().userId(testUser.getId()).points(200).build();
-        UserMetrics extra2 =
-                UserMetrics.builder().userId(testUser.getId()).points(300).build();
-        userMetricsRepository.createUserMetrics(extra1);
-        userMetricsRepository.createUserMetrics(extra2);
+        seedMetric(SEED_DAY.plusDays(4), 200);
+        seedMetric(SEED_DAY.plusDays(5), 300);
 
         List<UserMetrics> page1 = userMetricsRepository.findUserMetrics(
                 testUser.getId(),
@@ -418,5 +459,78 @@ public class UserMetricsRepositoryTest extends BaseRepositoryTest {
         int count = repo.countUserMetrics(testUser.getId(), UserMetricsFilterOptions.DEFAULT);
 
         assertEquals(0, count);
+    }
+
+    @Test
+    @Order(25)
+    void testUpsertDailyPointsSumsQuestionsOnSameDay() {
+        OffsetDateTime dayStart = SEED_DAY.plusDays(6).atStartOfDay().atOffset(ZoneOffset.UTC);
+        createQuestion(SEED_DAY.plusDays(6), 30);
+        createQuestion(SEED_DAY.plusDays(6), 20);
+
+        userMetricsRepository.upsertDailyPoints(
+                testUser.getId(),
+                UserMetricsFilterOptions.builder()
+                        .from(dayStart)
+                        .to(dayStart.plusDays(1))
+                        .build());
+
+        List<UserMetrics> results = userMetricsRepository.findUserMetrics(
+                testUser.getId(),
+                UserMetricsFilterOptions.builder().from(dayStart).to(dayStart).build());
+
+        assertEquals(1, results.size());
+        assertEquals(50, results.get(0).getPoints());
+    }
+
+    @Test
+    @Order(26)
+    void testUpsertDailyPointsRerunDoesNotDuplicateOrChangeRow() {
+        OffsetDateTime dayStart = SEED_DAY.plusDays(7).atStartOfDay().atOffset(ZoneOffset.UTC);
+        UserMetrics original = seedMetric(SEED_DAY.plusDays(7), 40);
+
+        int changed = userMetricsRepository.upsertDailyPoints(
+                testUser.getId(),
+                UserMetricsFilterOptions.builder()
+                        .from(dayStart)
+                        .to(dayStart.plusDays(1))
+                        .build());
+
+        List<UserMetrics> results = userMetricsRepository.findUserMetrics(
+                testUser.getId(),
+                UserMetricsFilterOptions.builder().from(dayStart).to(dayStart).build());
+
+        assertEquals(0, changed);
+        assertEquals(1, results.size());
+        assertEquals(original.getId(), results.get(0).getId());
+        assertEquals(40, results.get(0).getPoints());
+    }
+
+    @Test
+    @Order(27)
+    void testUpsertDailyPointsUpdatesRowWhenPointsChange() {
+        OffsetDateTime dayStart = SEED_DAY.plusDays(8).atStartOfDay().atOffset(ZoneOffset.UTC);
+        UserMetricsFilterOptions upsertRange = UserMetricsFilterOptions.builder()
+                .from(dayStart)
+                .to(dayStart.plusDays(1))
+                .build();
+        UserMetricsFilterOptions onDay =
+                UserMetricsFilterOptions.builder().from(dayStart).to(dayStart).build();
+
+        Question question = createQuestion(SEED_DAY.plusDays(8), 10);
+        userMetricsRepository.upsertDailyPoints(testUser.getId(), upsertRange);
+        UserMetrics original =
+                userMetricsRepository.findUserMetrics(testUser.getId(), onDay).get(0);
+
+        question.setPointsAwarded(Optional.of(35));
+        questionRepository.updateQuestion(question);
+        userMetricsRepository.upsertDailyPoints(testUser.getId(), upsertRange);
+
+        List<UserMetrics> results = userMetricsRepository.findUserMetrics(testUser.getId(), onDay);
+
+        assertEquals(10, original.getPoints());
+        assertEquals(1, results.size());
+        assertEquals(original.getId(), results.get(0).getId());
+        assertEquals(35, results.get(0).getPoints());
     }
 }

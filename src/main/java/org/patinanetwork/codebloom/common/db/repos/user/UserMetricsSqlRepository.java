@@ -31,31 +31,6 @@ public class UserMetricsSqlRepository implements UserMetricsRepository {
     }
 
     @Override
-    public void createUserMetrics(final UserMetrics userMetrics) {
-        String sql = """
-                INSERT INTO "UserMetrics"
-                    (id, "userId", points)
-                VALUES
-                    (:id, :userId, :points)
-                RETURNING
-                    id, "createdAt"
-                """;
-
-        userMetrics.setId(UUID.randomUUID().toString());
-
-        OffsetDateTime createdAt = jdbcClient
-                .sql(sql)
-                .param("id", UUID.fromString(userMetrics.getId()))
-                .param("userId", UUID.fromString(userMetrics.getUserId()))
-                .param("points", userMetrics.getPoints())
-                .query((rs, rowNum) -> rs.getObject("createdAt", OffsetDateTime.class))
-                .optional()
-                .orElse(null);
-
-        userMetrics.setCreatedAt(createdAt);
-    }
-
-    @Override
     public Optional<UserMetrics> findUserMetricsById(final String id) {
         String sql = """
                 SELECT
@@ -94,6 +69,7 @@ public class UserMetricsSqlRepository implements UserMetricsRepository {
                     AND "deletedAt" IS NULL
                     AND (cast(:from AS timestamptz) IS NULL OR "createdAt" >= :from)
                     AND (cast(:to AS timestamptz) IS NULL OR "createdAt" <= :to)
+                    AND "metricDate" IS NOT NULL
                 ORDER BY
                     "createdAt" ASC,
                     points ASC
@@ -121,6 +97,7 @@ public class UserMetricsSqlRepository implements UserMetricsRepository {
                 WHERE
                     "userId" = :userId
                     AND "deletedAt" IS NULL
+                    AND "metricDate" IS NOT NULL
                     AND (cast(:from AS timestamptz) IS NULL OR "createdAt" >= :from)
                     AND (cast(:to AS timestamptz) IS NULL OR "createdAt" <= :to)
                 """;
@@ -149,5 +126,41 @@ public class UserMetricsSqlRepository implements UserMetricsRepository {
         int rowsAffected = jdbcClient.sql(sql).param("id", UUID.fromString(id)).update();
 
         return rowsAffected == 1;
+    }
+
+    @Override
+    public int upsertDailyPoints(final String userId, final UserMetricsFilterOptions options) {
+        String sql = """
+                INSERT INTO "UserMetrics"
+                    (id, "userId", points, "metricDate", "createdAt")
+                SELECT
+                    gen_random_uuid(),
+                    q."userId",
+                    SUM(q."pointsAwarded"),
+                    (q."submittedAt" AT TIME ZONE 'UTC')::date,
+                    ((q."submittedAt" AT TIME ZONE 'UTC')::date)::timestamp AT TIME ZONE 'UTC'
+                FROM
+                    "Question" q
+                WHERE
+                    q."userId" = :userId
+                    AND q."pointsAwarded" IS NOT NULL
+                    AND q."submittedAt" >= :from
+                    AND q."submittedAt" < :to
+                GROUP BY
+                    q."userId",
+                    (q."submittedAt" AT TIME ZONE 'UTC')::date
+                ON CONFLICT ("userId", "metricDate") WHERE "metricDate" IS NOT NULL AND "deletedAt" IS NULL
+                DO UPDATE SET
+                    points = EXCLUDED.points
+                WHERE
+                    "UserMetrics".points IS DISTINCT FROM EXCLUDED.points
+                """;
+
+        return jdbcClient
+                .sql(sql)
+                .param("userId", UUID.fromString(userId))
+                .param("from", options.getFrom(), Types.TIMESTAMP_WITH_TIMEZONE)
+                .param("to", options.getTo(), Types.TIMESTAMP_WITH_TIMEZONE)
+                .update();
     }
 }
