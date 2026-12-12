@@ -292,7 +292,7 @@ function SolutionCode({
   parsedLanguage,
   runtime,
   memory,
-}:Readonly< {
+}: Readonly<{
   code: string;
   language: string;
   parsedLanguage: string | undefined;
