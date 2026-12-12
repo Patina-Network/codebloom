@@ -8,18 +8,6 @@ import org.patinanetwork.codebloom.common.db.repos.user.options.UserMetricsFilte
 public interface UserMetricsRepository {
 
     /**
-     * Creates a new user metrics record in the database.
-     *
-     * @note - The provided object's id and createdAt fields will be set from the database.
-     * @param userMetrics - required fields:
-     *     <ul>
-     *       <li>userId
-     *       <li>points
-     *     </ul>
-     */
-    void createUserMetrics(UserMetrics userMetrics);
-
-    /**
      * Finds a user metrics record by its ID, excluding soft-deleted records.
      *
      * @param id the user metrics ID
@@ -57,4 +45,6 @@ public interface UserMetricsRepository {
      * @return {@code true} if the record was deleted, {@code false} if not found or already deleted
      */
     boolean deleteUserMetricsById(String id);
+
+    int upsertDailyPoints(String userId, UserMetricsFilterOptions options);
 }
