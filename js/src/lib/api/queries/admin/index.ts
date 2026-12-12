@@ -267,7 +267,7 @@ export const useCreateDiscordAnnouncementMutation = () => {
     mutationFn: createDiscordAnnouncement,
     onSuccess: async (data) => {
       if (data.success) {
-        queryClient.invalidateQueries({
+        await queryClient.invalidateQueries({
           queryKey: ApiURL.prefix("/api/admin/discord/announcement"),
         });
       }
