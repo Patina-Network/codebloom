@@ -4,7 +4,7 @@ import Toast from "@/components/ui/toast/Toast";
 import { useUserMetricsQuery } from "@/lib/api/queries/user";
 import { theme } from "@/lib/theme";
 import { AreaChart } from "@mantine/charts";
-import { Box, Divider } from "@mantine/core";
+import { Box, Button, Divider, Stack, Text } from "@mantine/core";
 import "@mantine/charts/styles.css";
 import d from "dayjs";
 import utc from "dayjs/plugin/utc";
@@ -42,6 +42,7 @@ export default function MetricsChart({ userId }: { readonly userId: string }) {
   const {
     data,
     status,
+    isPlaceholderData,
     page,
     goBack,
     goForward,
@@ -49,17 +50,32 @@ export default function MetricsChart({ userId }: { readonly userId: string }) {
     windowStart,
     windowEnd,
     firstMetricDate,
+    firstMetricStatus,
+    refetchFirstMetric,
   } = useUserMetricsQuery({
     userId,
   });
 
-  if (status === "pending") {
+  if (
+    status === "pending" ||
+    firstMetricStatus === "pending" ||
+    isPlaceholderData
+  ) {
     return <MetricsChartSkeleton />;
   }
 
   if (status === "error") {
     return (
       <Toast message="Sorry, something went wrong. Please try again later." />
+    );
+  }
+
+  if (firstMetricStatus === "error") {
+    return (
+      <Stack align="center" gap="xs">
+        <Text>Sorry, we couldn't load your metric history.</Text>
+        <Button onClick={() => refetchFirstMetric()}>Retry</Button>
+      </Stack>
     );
   }
 
@@ -75,8 +91,9 @@ export default function MetricsChart({ userId }: { readonly userId: string }) {
     };
   });
 
-  const pageCount =
-    Math.ceil((d.utc().diff(d(firstMetricDate), "days") + 1) / 20) ?? 0;
+  const pageCount = Math.ceil(
+    (d.utc().diff(d(firstMetricDate), "days") + 1) / 20,
+  );
   const filledData = fillMissingDates(pageData, windowStart, windowEnd);
 
   return (

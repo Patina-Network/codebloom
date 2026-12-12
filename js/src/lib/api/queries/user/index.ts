@@ -403,6 +403,8 @@ export const useUserMetricsQuery = ({
     windowStart,
     windowEnd,
     firstMetricDate,
+    firstMetricStatus: firstMetricQuery.status,
+    refetchFirstMetric: firstMetricQuery.refetch,
     startDate,
     endDate,
     setStartDate,
