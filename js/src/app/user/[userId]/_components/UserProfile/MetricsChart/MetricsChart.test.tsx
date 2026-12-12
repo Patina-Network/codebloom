@@ -85,6 +85,8 @@ const BASE_QUERY_RESULT = {
   windowStart: new Date(Date.UTC(2026, 9, 1)).toISOString(),
   windowEnd: new Date(Date.UTC(2026, 9, 20)).toISOString(),
   firstMetricDate: new Date(Date.UTC(2026, 9, 1)).toISOString(),
+  firstMetricStatus: "success",
+  refetchFirstMetric: vi.fn(),
 };
 
 describe("MetricsChart succeeded", () => {
