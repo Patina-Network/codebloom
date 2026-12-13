@@ -27,7 +27,7 @@ runs:
   using: "composite"
   steps:
     - name: Setup CI
-      uses: tahminator/pipeline/actions/setup@a424f92d486342e1255fcdf377a7569eb230aabe # 1.0.97
+      uses: tahminator/pipeline/actions/setup@c40076057d024b305e8cf39492e2f992bc3146f2 # 1.0.111
       with:
         GITHUB_SCRIPTS_DIR: ./.ci/scripts
         LINT_CI: true

@@ -38,7 +38,7 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Setup CI
-        uses: tahminator/pipeline/actions/setup@aa4f2ffcca89a9dcad96c1eac1e57b5a533f8c26 # 1.0.100
+        uses: tahminator/pipeline/actions/setup@c40076057d024b305e8cf39492e2f992bc3146f2 # 1.0.111
         with:
           GITHUB_SCRIPTS_DIR: ./.ci/scripts
           LINT_CI: true
