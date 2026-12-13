@@ -292,13 +292,13 @@ function SolutionCode({
   parsedLanguage,
   runtime,
   memory,
-}: {
+}: Readonly<{
   code: string;
   language: string;
   parsedLanguage: string | undefined;
   runtime: string;
   memory: string;
-}) {
+}>) {
   const LanguageIcon =
     langNameToIcon[language as langNameKey] ?? langNameToIcon.default;
 

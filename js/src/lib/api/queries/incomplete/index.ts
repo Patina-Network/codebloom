@@ -34,7 +34,7 @@ export const useRequeueIncompleteQuestionsMutation = () => {
     mutationFn: requeueIncompleteQuestions,
     onSuccess: async (data) => {
       if (data.success) {
-        queryClient.invalidateQueries({
+        void queryClient.invalidateQueries({
           queryKey: ApiURL.prefix("/api/admin/questions/incomplete"),
         });
       }

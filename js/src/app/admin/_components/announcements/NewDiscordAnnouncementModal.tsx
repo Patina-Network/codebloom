@@ -26,7 +26,7 @@ export default function NewDiscordAnnouncementModal() {
     mutate(
       { ...data, message: data.message.trim() },
       {
-        onSuccess: async (data) => {
+        onSuccess: (data) => {
           notifications.show({
             message: data.message,
             color: data.success ? undefined : "red",
