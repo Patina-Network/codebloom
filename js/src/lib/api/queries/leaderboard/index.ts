@@ -97,6 +97,7 @@ export const useCurrentLeaderboardUsersQuery = (
     queryKey,
     queryFn: () => fetchLeaderboardUsers(apiURL),
     placeholderData: keepPreviousData,
+    refetchInterval: 5 * 1000,
   });
 
   const onFilterReset = useCallback(() => {

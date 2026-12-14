@@ -4,6 +4,7 @@ import {
   currentLeaderboardUsersHandler,
   currentLeaderboardUsersWithTagsHandler,
   successfulLeaderboardHandlers,
+  currentLeaderboardUsersBeforeChangeHandler,
 } from "@/__mock__/leaderboard";
 import LeaderboardForDashboard from "@/app/dashboard/_components/DashboardLeaderboard/DashboardLeaderboard";
 import { ApiURL } from "@/lib/api/common/apiURL";
@@ -170,4 +171,33 @@ describe("LeaderboardForDashboard", () => {
     expect(screen.getAllByAltText("Hunter College Logo")).toHaveLength(2);
     expect(screen.getAllByAltText("NYU Logo")).toHaveLength(2);
   });
+
+  it("should dynamically update user rank", async () => {
+    server.resetHandlers(
+      currentLeaderboardUsersBeforeChangeHandler,
+      currentLeaderboardUsersHandler,
+      ...successfulLeaderboardHandlers,
+      makeMyPointsHandler(MOCK_USER_IN_TOP5),
+      makeMyPointsHandler(MOCK_USER_NOT_IN_TOP5),
+    );
+
+    renderProviderFn?.(
+      <LeaderboardForDashboard userId={MOCK_USER_IN_TOP5} userTags={[]} />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("View all")).toBeInTheDocument();
+    });
+
+    expect(screen.getAllByText("aphrodite").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("poseidon").length).toBeGreaterThan(0);
+    expect(screen.queryByText("hermes")).not.toBeInTheDocument();
+
+    await waitFor(
+      () => {
+        expect(screen.getAllByText("hermes").length).toBeGreaterThan(0);
+      },
+      { timeout: 5 * 1000 },
+    );
+  }, 6000);
 });
