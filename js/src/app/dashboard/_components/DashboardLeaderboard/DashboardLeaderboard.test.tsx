@@ -4,6 +4,7 @@ import {
   currentLeaderboardUsersHandler,
   currentLeaderboardUsersWithTagsHandler,
   successfulLeaderboardHandlers,
+  MOCK_LEADERBOARD_ALL_USERS,
 } from "@/__mock__/leaderboard";
 import LeaderboardForDashboard from "@/app/dashboard/_components/DashboardLeaderboard/DashboardLeaderboard";
 import { ApiURL } from "@/lib/api/common/apiURL";
@@ -45,6 +46,25 @@ const makeMyPointsHandler = (userId: string) =>
 const currentLeaderboardUsersUrl = ApiURL.create(
   "/api/leaderboard/current/user/all",
   { method: "GET" },
+);
+
+export const currentLeaderboardUsersBeforeChangeHandler = http.get(
+  currentLeaderboardUsersUrl.url.toString(),
+  () => {
+    const filteredUsers = MOCK_LEADERBOARD_ALL_USERS.slice(0, -1);
+
+    return HttpResponse.json({
+      success: true,
+      message: "Leaderboard users loaded!",
+      payload: {
+        hasNextPage: false,
+        pages: 1,
+        pageSize: 20,
+        items: filteredUsers,
+      },
+    } satisfies ReturnType<typeof currentLeaderboardUsersUrl.res>);
+  },
+  { once: true },
 );
 
 describe("LeaderboardForDashboard", () => {
@@ -170,4 +190,33 @@ describe("LeaderboardForDashboard", () => {
     expect(screen.getAllByAltText("Hunter College Logo")).toHaveLength(2);
     expect(screen.getAllByAltText("NYU Logo")).toHaveLength(2);
   });
+
+  it("should dynamically update user rank", async () => {
+    server.resetHandlers(
+      currentLeaderboardUsersBeforeChangeHandler,
+      currentLeaderboardUsersHandler,
+      ...successfulLeaderboardHandlers,
+      makeMyPointsHandler(MOCK_USER_IN_TOP5),
+      makeMyPointsHandler(MOCK_USER_NOT_IN_TOP5),
+    );
+
+    renderProviderFn?.(
+      <LeaderboardForDashboard userId={MOCK_USER_IN_TOP5} userTags={[]} />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("View all")).toBeInTheDocument();
+    });
+
+    expect(screen.getAllByText("aphrodite").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("poseidon").length).toBeGreaterThan(0);
+    expect(screen.queryByText("hermes")).not.toBeInTheDocument();
+
+    await waitFor(
+      () => {
+        expect(screen.getAllByText("hermes").length).toBeGreaterThan(0);
+      },
+      { timeout: 5010 },
+    );
+  }, 6000);
 });

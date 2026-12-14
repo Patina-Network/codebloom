@@ -29,6 +29,48 @@ const metadataById = ApiURL.create(
   },
 );
 
+export const MOCK_LEADERBOARD_ALL_USERS = [
+  {
+    index: 1,
+    id: "user-1",
+    discordId: "discord-1",
+    discordName: "aphrodite",
+    leetcodeUsername: "aphrodite",
+    nickname: null,
+    admin: false,
+    profileUrl: null,
+    tags: [],
+    achievements: [],
+    totalScore: 120,
+  },
+  {
+    index: 2,
+    id: "user-2",
+    discordId: "discord-2",
+    discordName: "poseidon",
+    leetcodeUsername: "poseidon",
+    nickname: null,
+    admin: false,
+    profileUrl: null,
+    tags: [],
+    achievements: [],
+    totalScore: 110,
+  },
+  {
+    index: 3,
+    id: "user-3",
+    discordId: "discord-3",
+    discordName: "hermes",
+    leetcodeUsername: "hermes",
+    nickname: null,
+    admin: false,
+    profileUrl: null,
+    tags: [],
+    achievements: [],
+    totalScore: 100,
+  },
+];
+
 export const currentMetadataNoSyntaxHighlightingHandler = http.get(
   currentMetadata.url.toString(),
   () => {
@@ -125,56 +167,14 @@ export const currentLeaderboardUsersHandler = http.get(
     const url = new URL(request.url);
     const query = url.searchParams.get("query") || "";
 
-    const allUsers = [
-      {
-        index: 1,
-        id: "user-1",
-        discordId: "discord-1",
-        discordName: "aphrodite",
-        leetcodeUsername: "aphrodite",
-        nickname: null,
-        admin: false,
-        profileUrl: null,
-        tags: [],
-        achievements: [],
-        totalScore: 120,
-      },
-      {
-        index: 2,
-        id: "user-2",
-        discordId: "discord-2",
-        discordName: "poseidon",
-        leetcodeUsername: "poseidon",
-        nickname: null,
-        admin: false,
-        profileUrl: null,
-        tags: [],
-        achievements: [],
-        totalScore: 110,
-      },
-      {
-        index: 3,
-        id: "user-3",
-        discordId: "discord-3",
-        discordName: "hermes",
-        leetcodeUsername: "hermes",
-        nickname: null,
-        admin: false,
-        profileUrl: null,
-        tags: [],
-        achievements: [],
-        totalScore: 100,
-      },
-    ];
-
     const filteredUsers =
       query ?
-        allUsers.filter(
+        MOCK_LEADERBOARD_ALL_USERS.filter(
           (user) =>
             user.discordName.toLowerCase().includes(query.toLowerCase()) ||
             user.leetcodeUsername.toLowerCase().includes(query.toLowerCase()),
         )
-      : allUsers;
+      : MOCK_LEADERBOARD_ALL_USERS;
 
     return HttpResponse.json({
       success: true,
