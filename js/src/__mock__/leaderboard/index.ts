@@ -254,6 +254,64 @@ export const currentLeaderboardUsersErrorHandler = http.get(
   },
 );
 
+export const currentLeaderboardUsersBeforeChangeHandler = http.get(
+  currentLeaderboardUsers.url.toString(),
+  ({ request }) => {
+    const url = new URL(request.url);
+    const query = url.searchParams.get("query") || "";
+
+    const allUsers = [
+      {
+        index: 1,
+        id: "user-1",
+        discordId: "discord-1",
+        discordName: "aphrodite",
+        leetcodeUsername: "aphrodite",
+        nickname: null,
+        admin: false,
+        profileUrl: null,
+        tags: [],
+        achievements: [],
+        totalScore: 120,
+      },
+      {
+        index: 2,
+        id: "user-2",
+        discordId: "discord-2",
+        discordName: "poseidon",
+        leetcodeUsername: "poseidon",
+        nickname: null,
+        admin: false,
+        profileUrl: null,
+        tags: [],
+        achievements: [],
+        totalScore: 110,
+      },
+    ];
+
+    const filteredUsers =
+      query ?
+        allUsers.filter(
+          (user) =>
+            user.discordName.toLowerCase().includes(query.toLowerCase()) ||
+            user.leetcodeUsername.toLowerCase().includes(query.toLowerCase()),
+        )
+      : allUsers;
+
+    return HttpResponse.json({
+      success: true,
+      message: "Leaderboard users loaded!",
+      payload: {
+        hasNextPage: false,
+        pages: 1,
+        pageSize: 20,
+        items: filteredUsers,
+      },
+    } satisfies ReturnType<typeof currentLeaderboardUsers.res>);
+  },
+  { once: true },
+);
+
 const allLeaderboardMetadata = ApiURL.create("/api/leaderboard/all/metadata", {
   method: "GET",
 });
