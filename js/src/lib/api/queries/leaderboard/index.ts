@@ -21,14 +21,17 @@ export const useCurrentLeaderboardUsersQuery = (
     initialPage = 1,
     pageSize = 20,
     tieToUrl = true,
+    usePolling = false,
   }: {
     initialPage?: number;
     pageSize?: number;
     tieToUrl?: boolean;
+    usePolling?: boolean;
   } = {
     initialPage: 1,
     pageSize: 20,
     tieToUrl: true,
+    usePolling: false,
   },
 ) => {
   const { filters, toggleFilter, clearFilters, isAnyFilterEnabled } =
@@ -97,6 +100,7 @@ export const useCurrentLeaderboardUsersQuery = (
     queryKey,
     queryFn: () => fetchLeaderboardUsers(apiURL),
     placeholderData: keepPreviousData,
+    refetchInterval: usePolling ? 30 * 1000 : false,
   });
 
   const onFilterReset = useCallback(() => {
@@ -314,7 +318,9 @@ export const useLeaderboardUsersByIdQuery = ({
 /**
  * Fetch the details about a leaderboard (excluding users)
  */
-export const useCurrentLeaderboardMetadataQuery = () => {
+export const useCurrentLeaderboardMetadataQuery = (
+  usePolling: boolean = false,
+) => {
   const apiURL = ApiURL.create("/api/leaderboard/current/metadata", {
     method: "GET",
   });
@@ -323,6 +329,7 @@ export const useCurrentLeaderboardMetadataQuery = () => {
   return useQuery({
     queryKey,
     queryFn: () => getCurrentLeaderboardMetadata(apiURL),
+    refetchInterval: usePolling ? 30 * 1000 : false,
   });
 };
 
@@ -422,6 +429,10 @@ async function fetchLeaderboardUsers({
     method,
   });
 
+  if (!response.ok) {
+    throw new Error(response.statusText);
+  }
+
   await sleep(800);
 
   const json = res(await response.json());
@@ -453,6 +464,10 @@ async function getCurrentLeaderboardMetadata({
   const response = await fetch(url, {
     method,
   });
+
+  if (!response.ok) {
+    throw new Error(response.statusText);
+  }
 
   await sleep(650);
 
