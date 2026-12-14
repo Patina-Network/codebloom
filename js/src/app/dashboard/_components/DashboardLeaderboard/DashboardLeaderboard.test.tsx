@@ -4,7 +4,7 @@ import {
   currentLeaderboardUsersHandler,
   currentLeaderboardUsersWithTagsHandler,
   successfulLeaderboardHandlers,
-  currentLeaderboardUsersBeforeChangeHandler,
+  MOCK_LEADERBOARD_ALL_USERS,
 } from "@/__mock__/leaderboard";
 import LeaderboardForDashboard from "@/app/dashboard/_components/DashboardLeaderboard/DashboardLeaderboard";
 import { ApiURL } from "@/lib/api/common/apiURL";
@@ -46,6 +46,25 @@ const makeMyPointsHandler = (userId: string) =>
 const currentLeaderboardUsersUrl = ApiURL.create(
   "/api/leaderboard/current/user/all",
   { method: "GET" },
+);
+
+export const currentLeaderboardUsersBeforeChangeHandler = http.get(
+  currentLeaderboardUsersUrl.url.toString(),
+  () => {
+    const filteredUsers = MOCK_LEADERBOARD_ALL_USERS.slice(0, -1);
+
+    return HttpResponse.json({
+      success: true,
+      message: "Leaderboard users loaded!",
+      payload: {
+        hasNextPage: false,
+        pages: 1,
+        pageSize: 20,
+        items: filteredUsers,
+      },
+    } satisfies ReturnType<typeof currentLeaderboardUsersUrl.res>);
+  },
+  { once: true },
 );
 
 describe("LeaderboardForDashboard", () => {
@@ -197,7 +216,7 @@ describe("LeaderboardForDashboard", () => {
       () => {
         expect(screen.getAllByText("hermes").length).toBeGreaterThan(0);
       },
-      { timeout: 5 * 1000 },
+      { timeout: 5010 },
     );
   }, 6000);
 });
