@@ -183,6 +183,7 @@ export const useAllLeaderboardsMetadataQuery = ({
     queryKey,
     queryFn: () => fetchAllLeaderboardsMetadata(apiURL),
     placeholderData: keepPreviousData,
+    refetchInterval: 5 * 1000,
   });
 
   return {
