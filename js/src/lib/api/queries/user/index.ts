@@ -335,19 +335,20 @@ export const useUserMetricsQuery = ({
     tieToUrl: tieToUrl,
   });
 
-  const { startDate, endDate, setStartDate, setEndDate } =
-    useURLDateRange(tieToUrl);
-
   const windowEnd = useMemo(() => {
     return d
       .utc()
-      .subtract((page - 1) * 20, "days")
+      .subtract((page - 1) * pageSize, "days")
       .endOf("day")
       .toISOString();
-  }, [page]);
+  }, [page, pageSize]);
   const windowStart = useMemo(() => {
-    return d.utc(windowEnd).subtract(19, "days").startOf("day").toISOString();
-  }, [windowEnd]);
+    return d
+      .utc(windowEnd)
+      .subtract(pageSize - 1, "days")
+      .startOf("day")
+      .toISOString();
+  }, [windowEnd, pageSize]);
 
   const apiURL = ApiURL.create("/api/user/{userId}/metrics", {
     method: "GET",
@@ -405,10 +406,6 @@ export const useUserMetricsQuery = ({
     firstMetricDate,
     firstMetricStatus: firstMetricQuery.status,
     refetchFirstMetric: firstMetricQuery.refetch,
-    startDate,
-    endDate,
-    setStartDate,
-    setEndDate,
   };
 };
 

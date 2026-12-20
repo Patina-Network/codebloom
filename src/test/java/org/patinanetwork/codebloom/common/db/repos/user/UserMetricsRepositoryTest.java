@@ -80,12 +80,10 @@ public class UserMetricsRepositoryTest extends BaseRepositoryTest {
     private UserMetrics seedMetric(final LocalDate day, final int points) {
         createQuestion(day, points);
 
-        userMetricsRepository.upsertDailyPoints(
-                testUser.getId(),
-                UserMetricsFilterOptions.builder()
-                        .from(day.atStartOfDay().atOffset(ZoneOffset.UTC))
-                        .to(day.plusDays(1).atStartOfDay().atOffset(ZoneOffset.UTC))
-                        .build());
+        userMetricsRepository.upsertDailyPoints(UserMetricsFilterOptions.builder()
+                .from(day.atStartOfDay().atOffset(ZoneOffset.UTC))
+                .to(day.plusDays(1).atStartOfDay().atOffset(ZoneOffset.UTC))
+                .build());
 
         return userMetricsRepository.findUserMetrics(testUser.getId(), UserMetricsFilterOptions.DEFAULT).stream()
                 .filter(m -> m.getCreatedAt().toLocalDate().equals(day))
@@ -468,12 +466,10 @@ public class UserMetricsRepositoryTest extends BaseRepositoryTest {
         createQuestion(SEED_DAY.plusDays(6), 30);
         createQuestion(SEED_DAY.plusDays(6), 20);
 
-        userMetricsRepository.upsertDailyPoints(
-                testUser.getId(),
-                UserMetricsFilterOptions.builder()
-                        .from(dayStart)
-                        .to(dayStart.plusDays(1))
-                        .build());
+        userMetricsRepository.upsertDailyPoints(UserMetricsFilterOptions.builder()
+                .from(dayStart)
+                .to(dayStart.plusDays(1))
+                .build());
 
         List<UserMetrics> results = userMetricsRepository.findUserMetrics(
                 testUser.getId(),
@@ -489,12 +485,10 @@ public class UserMetricsRepositoryTest extends BaseRepositoryTest {
         OffsetDateTime dayStart = SEED_DAY.plusDays(7).atStartOfDay().atOffset(ZoneOffset.UTC);
         UserMetrics original = seedMetric(SEED_DAY.plusDays(7), 40);
 
-        int changed = userMetricsRepository.upsertDailyPoints(
-                testUser.getId(),
-                UserMetricsFilterOptions.builder()
-                        .from(dayStart)
-                        .to(dayStart.plusDays(1))
-                        .build());
+        int changed = userMetricsRepository.upsertDailyPoints(UserMetricsFilterOptions.builder()
+                .from(dayStart)
+                .to(dayStart.plusDays(1))
+                .build());
 
         List<UserMetrics> results = userMetricsRepository.findUserMetrics(
                 testUser.getId(),
@@ -518,13 +512,13 @@ public class UserMetricsRepositoryTest extends BaseRepositoryTest {
                 UserMetricsFilterOptions.builder().from(dayStart).to(dayStart).build();
 
         Question question = createQuestion(SEED_DAY.plusDays(8), 10);
-        userMetricsRepository.upsertDailyPoints(testUser.getId(), upsertRange);
+        userMetricsRepository.upsertDailyPoints(upsertRange);
         UserMetrics original =
                 userMetricsRepository.findUserMetrics(testUser.getId(), onDay).get(0);
 
         question.setPointsAwarded(Optional.of(35));
         questionRepository.updateQuestion(question);
-        userMetricsRepository.upsertDailyPoints(testUser.getId(), upsertRange);
+        userMetricsRepository.upsertDailyPoints(upsertRange);
 
         List<UserMetrics> results = userMetricsRepository.findUserMetrics(testUser.getId(), onDay);
 

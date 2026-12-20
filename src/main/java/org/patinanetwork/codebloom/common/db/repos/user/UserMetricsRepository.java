@@ -46,5 +46,13 @@ public interface UserMetricsRepository {
      */
     boolean deleteUserMetricsById(String id);
 
-    int upsertDailyPoints(String userId, UserMetricsFilterOptions options);
+    /**
+     * Backfills all user metrics for a given date range.
+     *
+     * @param options the filter options
+     * @param options.from the start of the date range (inclusive)
+     * @param options.to the end of the date range (exclusive)
+     * @return the number of records updated (pagination fields are ignored)
+     */
+    int upsertDailyPoints(UserMetricsFilterOptions options);
 }

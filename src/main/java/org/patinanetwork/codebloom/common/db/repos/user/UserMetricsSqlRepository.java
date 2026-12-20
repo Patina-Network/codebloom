@@ -129,7 +129,7 @@ public class UserMetricsSqlRepository implements UserMetricsRepository {
     }
 
     @Override
-    public int upsertDailyPoints(final String userId, final UserMetricsFilterOptions options) {
+    public int upsertDailyPoints(final UserMetricsFilterOptions options) {
         String sql = """
                 INSERT INTO "UserMetrics"
                     (id, "userId", points, "metricDate", "createdAt")
@@ -141,11 +141,13 @@ public class UserMetricsSqlRepository implements UserMetricsRepository {
                     ((q."submittedAt" AT TIME ZONE 'UTC')::date)::timestamp AT TIME ZONE 'UTC'
                 FROM
                     "Question" q
+                    JOIN "User" u ON q."userId" = u.id
                 WHERE
-                    q."userId" = :userId
+                    q."userId" IS NOT NULL
                     AND q."pointsAwarded" IS NOT NULL
                     AND q."submittedAt" >= :from
                     AND q."submittedAt" < :to
+                    AND u."deletedAt" IS NULL
                 GROUP BY
                     q."userId",
                     (q."submittedAt" AT TIME ZONE 'UTC')::date
@@ -158,7 +160,6 @@ public class UserMetricsSqlRepository implements UserMetricsRepository {
 
         return jdbcClient
                 .sql(sql)
-                .param("userId", UUID.fromString(userId))
                 .param("from", options.getFrom(), Types.TIMESTAMP_WITH_TIMEZONE)
                 .param("to", options.getTo(), Types.TIMESTAMP_WITH_TIMEZONE)
                 .update();
