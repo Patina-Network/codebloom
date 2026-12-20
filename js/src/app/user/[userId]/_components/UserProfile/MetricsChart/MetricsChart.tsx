@@ -93,7 +93,12 @@ export default function MetricsChart({ userId }: { readonly userId: string }) {
   });
 
   const pageCount = Math.ceil(
-    (d.utc().diff(d(firstMetricDate), "days") + 1) / pageSize,
+    (d
+      .utc()
+      .startOf("day")
+      .diff(d.utc(firstMetricDate).startOf("day"), "days") +
+      1) /
+      pageSize,
   );
   const filledData = fillMissingDates(pageData, windowStart, windowEnd);
 

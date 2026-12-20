@@ -9,7 +9,6 @@ import static org.mockito.Mockito.when;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
-import org.patinanetwork.codebloom.common.components.LeaderboardException;
 import org.patinanetwork.codebloom.common.db.models.task.BackgroundTask;
 import org.patinanetwork.codebloom.common.db.models.task.BackgroundTaskEnum;
 import org.patinanetwork.codebloom.common.db.repos.task.BackgroundTaskRepository;
@@ -30,7 +29,7 @@ public class AddUserMetricsServiceTest {
     }
 
     @Test
-    void congregateUserMetricsCreatesSnapshotsForCurrentLeaderboard() throws LeaderboardException {
+    void congregateUserMetricsSuccess() {
         when(userMetricsRepository.upsertDailyPoints(any())).thenReturn(1);
 
         service.congregateUserMetrics();
@@ -39,5 +38,14 @@ public class AddUserMetricsServiceTest {
         verify(backgroundTaskRepository).createBackgroundTask(taskCaptor.capture());
         verify(userMetricsRepository).upsertDailyPoints(any());
         assertEquals(BackgroundTaskEnum.USER_METRICS, taskCaptor.getValue().getTask());
+    }
+
+    @Test
+    void addMissingUserMetricsSuccess() {
+        when(userMetricsRepository.upsertDailyPoints(any())).thenReturn(1);
+
+        service.addMissingUserMetrics();
+
+        verify(userMetricsRepository).upsertDailyPoints(any());
     }
 }

@@ -386,7 +386,13 @@ export const useUserMetricsQuery = ({
   const { queryKey: firstMetricQueryKey } = firstMetricUrl;
   const firstMetricQuery = useQuery({
     queryKey: firstMetricQueryKey,
-    queryFn: () => fetchUserMetrics(firstMetricUrl),
+    queryFn: async () => {
+      const json = await fetchUserMetrics(firstMetricUrl);
+      if (!json.success) {
+        throw new Error("Could not load metric history.");
+      }
+      return json;
+    },
   });
 
   const firstMetricDate =
