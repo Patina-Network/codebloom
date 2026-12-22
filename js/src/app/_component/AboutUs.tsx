@@ -63,7 +63,7 @@ export default function AboutUs() {
           direction={"column"}
           w={"50%"}
         >
-          <Box pos={"relative"} p={"xs"}>
+          <Box pos={"relative"} p={"xs"} maw={"100%"}>
             <CurrentLeaderboardMetadata showClock syntaxStripSize={"md"} />
             <MiniLeaderboard />
           </Box>
@@ -101,11 +101,11 @@ export default function AboutUs() {
         <CurrentLeaderboardMetadata showClock syntaxStripSize={"lg"} />
         <MiniLeaderboardMobile />
       </Container>
+      <Box p="2rem" ref={targetSectionRef} style={{ scrollMarginTop: "5rem" }}>
+        <OurFeatures />
+      </Box>
       <Box px="lg">
         <SchoolSection />
-      </Box>
-      <Box p="2rem" ref={targetSectionRef}>
-        <OurFeatures />
       </Box>
     </Box>
   );

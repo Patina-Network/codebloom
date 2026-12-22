@@ -7,6 +7,13 @@ describe("OurFeatures", () => {
     TestUtils.getRenderWithAllProvidersFn()(<OurFeatures />);
   });
 
+  it.each(["Submission Points", "Daily Challenge", "Leaderboard System"])(
+    "shows the %s card",
+    (title) => {
+      expect(screen.getByRole("heading", { name: title })).toBeInTheDocument();
+    },
+  );
+
   it("links to the leaderboard page", () => {
     expect(
       screen.getByRole("link", { name: "View leaderboard" }),
