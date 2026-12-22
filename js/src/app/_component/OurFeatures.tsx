@@ -41,16 +41,16 @@ export default function OurFeatures() {
               </Center>
             </FeatureCard>
             <FeatureCard title="Leaderboard System" animations={animations}>
-              <Text>Track your LeetCode progress against fellow members.</Text>
-              <Center h={72}>
+              <Text>
+                Track your LeetCode progress against fellow members. See how you
+                rank on the current leaderboard. The top five users are
+                displayed above!
+              </Text>
+              <Center flex={1}>
                 <Button component={Link} to="/leaderboard" variant="light">
                   View leaderboard
                 </Button>
               </Center>
-              <Text>
-                See how you rank on the current leaderboard. The top five users
-                are displayed above!
-              </Text>
             </FeatureCard>
           </Flex>
         )}
@@ -63,11 +63,11 @@ function FeatureCard({
   title,
   animations,
   children,
-}: {
+}: Readonly<{
   title: string;
   animations: SpotlightAnimations;
   children: ReactNode;
-}) {
+}>) {
   return (
     <SpotlightCard animations={animations} width="325px" padding="lg">
       <Stack h="100%" gap="md" ta="center">

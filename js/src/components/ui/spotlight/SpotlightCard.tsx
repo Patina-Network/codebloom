@@ -26,7 +26,7 @@ export default function SpotlightCard({
   width,
   children,
   ...props
-}: SpotlightCardProps) {
+}: Readonly<SpotlightCardProps>) {
   const containerRef = useRef<HTMLDivElement>(null);
   const shouldReduceMotion = useReducedMotion();
 

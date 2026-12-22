@@ -14,7 +14,7 @@ interface SpotlightContainerProps {
 
 export default function SpotlightContainer({
   children,
-}: SpotlightContainerProps) {
+}: Readonly<SpotlightContainerProps>) {
   const pointerX = useMotionValue(0);
   const pointerY = useMotionValue(0);
   const isActive = useMotionValue(0);
