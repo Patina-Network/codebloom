@@ -1,0 +1,40 @@
+.card {
+    --spotlight-position: calc(var(--spotlight-x) * 1px)
+        calc(var(--spotlight-y) * 1px);
+
+    height: 100%;
+    isolation: isolate;
+}
+
+.card::before,
+.card::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    opacity: var(--spotlight-opacity);
+    transition: opacity 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.card::before {
+    z-index: -1;
+    background: radial-gradient(
+        300px circle at var(--spotlight-position),
+        color-mix(in srgb, var(--mantine-color-patina-4) 16%, transparent),
+        transparent 70%
+    );
+}
+
+/* Masking out the content box leaves only a 1px ring, which lights up the card's edge. */
+.card::after {
+    padding: 1px;
+    background: radial-gradient(
+        350px circle at var(--spotlight-position),
+        var(--mantine-color-patina-4),
+        transparent 70%
+    );
+    mask:
+        linear-gradient(#000 0 0) content-box exclude,
+        linear-gradient(#000 0 0);
+}
