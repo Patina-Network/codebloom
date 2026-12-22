@@ -1,13 +1,7 @@
 import SpotlightCard from "@/components/ui/spotlight/SpotlightCard";
 import SpotlightContainer from "@/components/ui/spotlight/SpotlightContainer";
 import { TestUtils } from "@/lib/test";
-import { fireEvent, screen, waitFor } from "@testing-library/react";
-import { useReducedMotion } from "motion/react";
-
-vi.mock("motion/react", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("motion/react")>()),
-  useReducedMotion: vi.fn(() => false),
-}));
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 
 const CARD_WIDTH = 300;
 const CARD_HEIGHT = 200;
@@ -30,7 +24,22 @@ describe("SpotlightCard", () => {
   const moveMouse = (element: HTMLElement, clientX: number, clientY: number) =>
     fireEvent.pointerMove(element, { pointerType: "mouse", clientX, clientY });
 
+  let reducedMotionQuery: EventTarget & { matches: boolean };
+
+  const setReducedMotion = (matches: boolean) => {
+    reducedMotionQuery.matches = matches;
+    reducedMotionQuery.dispatchEvent(
+      Object.assign(new Event("change"), { matches }),
+    );
+  };
+
   beforeEach(() => {
+    reducedMotionQuery = Object.assign(new EventTarget(), { matches: false });
+    vi.stubGlobal("matchMedia", (query: string) =>
+      query === "(prefers-reduced-motion: reduce)" ? reducedMotionQuery : (
+        Object.assign(new EventTarget(), { matches: false })
+      ),
+    );
     vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(
       new DOMRect(0, 0, CARD_WIDTH, CARD_HEIGHT),
     );
@@ -38,7 +47,7 @@ describe("SpotlightCard", () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
-    vi.mocked(useReducedMotion).mockReturnValue(false);
+    vi.unstubAllGlobals();
   });
 
   it("should move the spotlight to the cursor", async () => {
@@ -83,7 +92,7 @@ describe("SpotlightCard", () => {
   });
 
   it("should not tilt when the user prefers reduced motion", async () => {
-    vi.mocked(useReducedMotion).mockReturnValue(true);
+    setReducedMotion(true);
     const { content, tiltedElement } = renderCard();
 
     moveMouse(content, 250, 50);
@@ -92,5 +101,20 @@ describe("SpotlightCard", () => {
       expect(tiltedElement.style.getPropertyValue("--spotlight-x")).toBe("250"),
     );
     expect(tiltedElement.style.transform).not.toContain("rotate");
+  });
+
+  it("should reset the tilt when reduced motion is turned on while hovering", async () => {
+    const { content, tiltedElement } = renderCard();
+    moveMouse(content, 250, 50);
+    await waitFor(() =>
+      expect(tiltedElement.style.transform).toContain("rotate"),
+    );
+
+    act(() => setReducedMotion(true));
+
+    await waitFor(
+      () => expect(tiltedElement.style.transform).not.toContain("rotate"),
+      { timeout: 3000 },
+    );
   });
 });

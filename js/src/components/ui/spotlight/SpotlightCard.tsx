@@ -4,12 +4,8 @@ import CodebloomCard, {
 import classes from "@/components/ui/spotlight/SpotlightCard.module.css";
 import { SpotlightAnimations } from "@/components/ui/spotlight/SpotlightContainer";
 import { Box } from "@mantine/core";
-import {
-  motion,
-  useReducedMotion,
-  useSpring,
-  useTransform,
-} from "motion/react";
+import { useReducedMotion } from "@mantine/hooks";
+import { motion, useSpring, useTransform } from "motion/react";
 import { CSSProperties, ReactNode, useRef } from "react";
 
 const MAX_TILT_DEGREES = 6;
