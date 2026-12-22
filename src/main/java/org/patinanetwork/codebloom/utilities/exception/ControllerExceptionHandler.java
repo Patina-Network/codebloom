@@ -8,6 +8,7 @@ import org.patinanetwork.codebloom.common.reporter.report.Report;
 import org.patinanetwork.codebloom.common.reporter.report.location.Location;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -47,6 +48,14 @@ public class ControllerExceptionHandler {
     public ResponseEntity<Void> handleNoResourceFound(final NoResourceFoundException ex) {
         log.debug(ex.getMessage());
         return ResponseEntity.status(HttpStatus.NOT_FOUND).build();
+    }
+
+    @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
+    public ResponseEntity<ApiResponder<?>> handleMethodNotSupported(final HttpRequestMethodNotSupportedException ex) {
+        log.debug(ex.getMessage());
+        return ResponseEntity.status(HttpStatus.METHOD_NOT_ALLOWED)
+                .headers(ex.getHeaders())
+                .body(ApiResponder.failure(ex.getMessage()));
     }
 
     @ExceptionHandler(Throwable.class)
