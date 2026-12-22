@@ -335,31 +335,20 @@ export const useUserMetricsQuery = ({
     tieToUrl: tieToUrl,
   });
 
-  const {
-    startDate,
-    endDate,
-    setStartDate,
-    setEndDate,
-    debouncedStartDate,
-    debouncedEndDate,
-  } = useURLDateRange(tieToUrl);
-
-  const processedStartDate = useMemo(() => {
-    if (debouncedStartDate) {
-      if (debouncedStartDate.includes(":"))
-        return d.utc(debouncedStartDate).toISOString();
-      return d(debouncedStartDate).startOf("day").utc().toISOString();
-    }
-    return d(0).utc().toISOString();
-  }, [debouncedStartDate]);
-  const processedEndDate = useMemo(() => {
-    if (debouncedEndDate) {
-      if (debouncedEndDate.includes(":"))
-        return d.utc(debouncedEndDate).toISOString();
-      return d(debouncedEndDate).endOf("day").utc().toISOString();
-    }
-    return undefined;
-  }, [debouncedEndDate]);
+  const windowEnd = useMemo(() => {
+    return d
+      .utc()
+      .subtract((page - 1) * pageSize, "days")
+      .endOf("day")
+      .toISOString();
+  }, [page, pageSize]);
+  const windowStart = useMemo(() => {
+    return d
+      .utc(windowEnd)
+      .subtract(pageSize - 1, "days")
+      .startOf("day")
+      .toISOString();
+  }, [windowEnd, pageSize]);
 
   const apiURL = ApiURL.create("/api/user/{userId}/metrics", {
     method: "GET",
@@ -367,10 +356,22 @@ export const useUserMetricsQuery = ({
       userId,
     },
     queries: {
-      page,
+      page: 1,
       pageSize,
-      startDate: processedStartDate,
-      endDate: processedEndDate,
+      startDate: windowStart,
+      endDate: windowEnd,
+    },
+  });
+
+  const firstMetricUrl = ApiURL.create("/api/user/{userId}/metrics", {
+    method: "GET",
+    params: {
+      userId,
+    },
+    queries: {
+      page: 1,
+      pageSize: 1,
+      startDate: d(0).utc().toISOString(),
     },
   });
 
@@ -382,6 +383,23 @@ export const useUserMetricsQuery = ({
       previousQuery?.queryKey[2] === queryKey[2] ? previousData : undefined,
   });
 
+  const { queryKey: firstMetricQueryKey } = firstMetricUrl;
+  const firstMetricQuery = useQuery({
+    queryKey: firstMetricQueryKey,
+    queryFn: async () => {
+      const json = await fetchUserMetrics(firstMetricUrl);
+      if (!json.success) {
+        throw new Error("Could not load metric history.");
+      }
+      return json;
+    },
+  });
+
+  const firstMetricDate =
+    firstMetricQuery.data?.success ?
+      firstMetricQuery.data.payload.items[0]?.createdAt
+    : undefined;
+
   return {
     ...query,
     page,
@@ -389,10 +407,11 @@ export const useUserMetricsQuery = ({
     goForward,
     goTo,
     pageSize,
-    startDate,
-    endDate,
-    setStartDate,
-    setEndDate,
+    windowStart,
+    windowEnd,
+    firstMetricDate,
+    firstMetricStatus: firstMetricQuery.status,
+    refetchFirstMetric: firstMetricQuery.refetch,
   };
 };
 
