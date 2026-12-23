@@ -45,9 +45,10 @@ export default function LeaderboardForDashboard({
     useCurrentLeaderboardUsersQuery({
       pageSize: 5,
       tieToUrl: false,
+      usePolling: true,
     });
 
-  const metadataQuery = useCurrentLeaderboardMetadataQuery();
+  const metadataQuery = useCurrentLeaderboardMetadataQuery(true);
   const dateRange =
     metadataQuery.data?.success ?
       formatLeaderboardDateRange(metadataQuery.data.payload)

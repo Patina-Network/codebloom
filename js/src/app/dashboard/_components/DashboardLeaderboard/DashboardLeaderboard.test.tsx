@@ -200,6 +200,8 @@ describe("LeaderboardForDashboard", () => {
       makeMyPointsHandler(MOCK_USER_NOT_IN_TOP5),
     );
 
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+
     renderProviderFn?.(
       <LeaderboardForDashboard userId={MOCK_USER_IN_TOP5} userTags={[]} />,
     );
@@ -212,11 +214,11 @@ describe("LeaderboardForDashboard", () => {
     expect(screen.getAllByText("poseidon").length).toBeGreaterThan(0);
     expect(screen.queryByText("hermes")).not.toBeInTheDocument();
 
-    await waitFor(
-      () => {
-        expect(screen.getAllByText("hermes").length).toBeGreaterThan(0);
-      },
-      { timeout: 5010 },
-    );
-  }, 6000);
+    vi.advanceTimersByTime(30000);
+    await waitFor(() => {
+      expect(screen.getAllByText("hermes").length).toBeGreaterThan(0);
+    });
+
+    vi.useRealTimers();
+  });
 });
