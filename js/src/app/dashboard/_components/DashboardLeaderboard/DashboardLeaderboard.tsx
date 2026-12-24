@@ -81,7 +81,7 @@ export default function LeaderboardForDashboard({
     return <DashboardLeaderboardSkeleton />;
   }
 
-  if (status === "error") {
+  if (status === "error" && data === undefined) {
     return renderCenteredStatusCard(
       "Sorry, something went wrong. Please try again later.",
     );
