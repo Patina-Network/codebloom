@@ -48,7 +48,7 @@ export default function LeaderboardForDashboard({
       usePolling: true,
     });
 
-  const metadataQuery = useCurrentLeaderboardMetadataQuery(true);
+  const metadataQuery = useCurrentLeaderboardMetadataQuery(status !== "error");
   const dateRange =
     metadataQuery.data?.success ?
       formatLeaderboardDateRange(metadataQuery.data.payload)
