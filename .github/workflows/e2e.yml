@@ -27,7 +27,7 @@ on:
 jobs:
   runE2E:
     name: "Run E2E"
-    runs-on: ubuntu-26.04
+    runs-on: ${{ vars.UBUNTU_RUNNER }}
 
     steps:
       - name: Checkout Repository
