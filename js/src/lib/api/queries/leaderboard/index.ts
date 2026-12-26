@@ -429,6 +429,10 @@ async function fetchLeaderboardUsers({
     method,
   });
 
+  if (!response.ok) {
+    throw new Error(response.statusText);
+  }
+
   await sleep(800);
 
   const json = res(await response.json());
@@ -460,6 +464,10 @@ async function getCurrentLeaderboardMetadata({
   const response = await fetch(url, {
     method,
   });
+
+  if (!response.ok) {
+    throw new Error(response.statusText);
+  }
 
   await sleep(650);
 

@@ -85,7 +85,7 @@ function LeaderboardMetadata({
     );
   }
 
-  if (status === "error") {
+  if (status === "error" && data === undefined) {
     return (
       <Title
         order={3}
