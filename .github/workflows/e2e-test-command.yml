@@ -24,7 +24,7 @@ permissions:
 jobs:
   pr:
     name: Get PR head
-    runs-on: ubuntu-26.04
+    runs-on: ${{ vars.UBUNTU_RUNNER }}
     outputs:
       sha: ${{ steps.pr-head.outputs.result }}
     steps:

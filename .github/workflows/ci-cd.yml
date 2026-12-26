@@ -20,7 +20,7 @@ concurrency:
 jobs:
   backendPreTest:
     name: Backend Pre Test
-    runs-on: ubuntu-26.04
+    runs-on: ${{ vars.UBUNTU_RUNNER }}
 
     steps:
       - name: Checkout Repository
@@ -31,7 +31,7 @@ jobs:
 
   e2ePreTest:
     name: E2E Pre Test
-    runs-on: ubuntu-26.04
+    runs-on: ${{ vars.UBUNTU_RUNNER }}
 
     steps:
       - name: Checkout Repository
@@ -61,7 +61,7 @@ jobs:
 
   backendTests:
     name: Backend Tests
-    runs-on: ubuntu-26.04
+    runs-on: ${{ vars.UBUNTU_RUNNER }}
     needs: backendPreTest
 
     steps:
@@ -75,7 +75,7 @@ jobs:
 
   frontendTests:
     name: Frontend Tests
-    runs-on: ubuntu-26.04
+    runs-on: ${{ vars.UBUNTU_RUNNER }}
     needs: backendPreTest
 
     steps:
@@ -98,9 +98,9 @@ jobs:
       matrix:
         include:
           - arch: amd64
-            runner: ubuntu-26.04
+            runner: ${{ vars.UBUNTU_RUNNER }}
           - arch: arm64
-            runner: ubuntu-26.04-arm
+            runner: ${{ vars.UBUNTU_ARM_RUNNER }}
 
     steps:
       - name: Checkout repository
@@ -124,9 +124,9 @@ jobs:
       matrix:
         include:
           - arch: amd64
-            runner: ubuntu-26.04
+            runner: ${{ vars.UBUNTU_RUNNER }}
           - arch: arm64
-            runner: ubuntu-26.04-arm
+            runner: ${{ vars.UBUNTU_ARM_RUNNER }}
 
     steps:
       - name: Checkout repository
@@ -150,9 +150,9 @@ jobs:
       matrix:
         include:
           - arch: amd64
-            runner: ubuntu-26.04
+            runner: ${{ vars.UBUNTU_RUNNER }}
           - arch: arm64
-            runner: ubuntu-26.04-arm
+            runner: ${{ vars.UBUNTU_ARM_RUNNER }}
 
     steps:
       - name: Checkout repository
@@ -170,7 +170,7 @@ jobs:
 
   deployStagingLeetcodeAuthService:
     name: Deploy staging codebloom-leetcode-auth-stealer-service to K8s
-    runs-on: ubuntu-26.04
+    runs-on: ${{ vars.UBUNTU_RUNNER }}
     needs: buildStagingLeetcodeAuthServiceImage
 
     if: github.event_name == 'pull_request'
@@ -198,9 +198,9 @@ jobs:
       matrix:
         include:
           - arch: amd64
-            runner: ubuntu-26.04
+            runner: ${{ vars.UBUNTU_RUNNER }}
           - arch: arm64
-            runner: ubuntu-26.04-arm
+            runner: ${{ vars.UBUNTU_ARM_RUNNER }}
 
     steps:
       - name: Checkout repository
@@ -218,7 +218,7 @@ jobs:
 
   deployStagingLas:
     name: Deploy staging codebloom-leetcode-auth-service to K8s
-    runs-on: ubuntu-26.04
+    runs-on: ${{ vars.UBUNTU_RUNNER }}
     needs: buildStagingLasImage
 
     if: github.event_name == 'pull_request'
@@ -238,7 +238,7 @@ jobs:
 
   validateDBSchema:
     name: Validate DB Schema on Prod DB
-    runs-on: ubuntu-26.04
+    runs-on: ${{ vars.UBUNTU_RUNNER }}
     needs: backendPreTest
 
     steps:
@@ -264,9 +264,9 @@ jobs:
       matrix:
         include:
           - arch: amd64
-            runner: ubuntu-26.04
+            runner: ${{ vars.UBUNTU_RUNNER }}
           - arch: arm64
-            runner: ubuntu-26.04-arm
+            runner: ${{ vars.UBUNTU_ARM_RUNNER }}
 
     steps:
       - name: Checkout repository
@@ -289,9 +289,9 @@ jobs:
       matrix:
         include:
           - arch: amd64
-            runner: ubuntu-26.04
+            runner: ${{ vars.UBUNTU_RUNNER }}
           - arch: arm64
-            runner: ubuntu-26.04-arm
+            runner: ${{ vars.UBUNTU_ARM_RUNNER }}
 
     steps:
       - name: Checkout repository
@@ -313,9 +313,9 @@ jobs:
       matrix:
         include:
           - arch: amd64
-            runner: ubuntu-26.04
+            runner: ${{ vars.UBUNTU_RUNNER }}
           - arch: arm64
-            runner: ubuntu-26.04-arm
+            runner: ${{ vars.UBUNTU_ARM_RUNNER }}
 
     steps:
       - name: Checkout repository
@@ -333,7 +333,7 @@ jobs:
 
   deployLeetcodeAuthService:
     name: Deploy codebloom-leetcode-auth-stealer-service to K8s
-    runs-on: ubuntu-26.04
+    runs-on: ${{ vars.UBUNTU_RUNNER }}
     needs: buildLeetcodeAuthServiceImage
 
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -361,9 +361,9 @@ jobs:
       matrix:
         include:
           - arch: amd64
-            runner: ubuntu-26.04
+            runner: ${{ vars.UBUNTU_RUNNER }}
           - arch: arm64
-            runner: ubuntu-26.04-arm
+            runner: ${{ vars.UBUNTU_ARM_RUNNER }}
 
     steps:
       - name: Checkout repository
@@ -381,7 +381,7 @@ jobs:
 
   deployLas:
     name: Deploy codebloom-leetcode-auth-service to K8s
-    runs-on: ubuntu-26.04
+    runs-on: ${{ vars.UBUNTU_RUNNER }}
     needs: buildLasImage
 
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -401,7 +401,7 @@ jobs:
 
   deploy:
     name: deploy codebloom to K8S
-    runs-on: ubuntu-26.04
+    runs-on: ${{ vars.UBUNTU_RUNNER }}
     needs: buildImage
     environment: production
 
@@ -421,7 +421,7 @@ jobs:
 
   deployStandupBot:
     name: deploy codebloom-standup-bot to K8S
-    runs-on: ubuntu-26.04
+    runs-on: ${{ vars.UBUNTU_RUNNER }}
     needs: buildStandupBotImage
     environment: production
 
