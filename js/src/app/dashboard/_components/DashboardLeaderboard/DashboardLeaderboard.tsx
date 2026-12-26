@@ -45,9 +45,10 @@ export default function LeaderboardForDashboard({
     useCurrentLeaderboardUsersQuery({
       pageSize: 5,
       tieToUrl: false,
+      usePolling: true,
     });
 
-  const metadataQuery = useCurrentLeaderboardMetadataQuery();
+  const metadataQuery = useCurrentLeaderboardMetadataQuery(status !== "error");
   const dateRange =
     metadataQuery.data?.success ?
       formatLeaderboardDateRange(metadataQuery.data.payload)
@@ -80,7 +81,7 @@ export default function LeaderboardForDashboard({
     return <DashboardLeaderboardSkeleton />;
   }
 
-  if (status === "error") {
+  if (status === "error" && data === undefined) {
     return renderCenteredStatusCard(
       "Sorry, something went wrong. Please try again later.",
     );

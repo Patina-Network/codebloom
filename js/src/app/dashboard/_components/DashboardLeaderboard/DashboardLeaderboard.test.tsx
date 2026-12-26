@@ -4,6 +4,8 @@ import {
   currentLeaderboardUsersHandler,
   currentLeaderboardUsersWithTagsHandler,
   successfulLeaderboardHandlers,
+  catastrophicLeaderboardHandlers,
+  MOCK_LEADERBOARD_ALL_USERS,
 } from "@/__mock__/leaderboard";
 import LeaderboardForDashboard from "@/app/dashboard/_components/DashboardLeaderboard/DashboardLeaderboard";
 import { ApiURL } from "@/lib/api/common/apiURL";
@@ -45,6 +47,25 @@ const makeMyPointsHandler = (userId: string) =>
 const currentLeaderboardUsersUrl = ApiURL.create(
   "/api/leaderboard/current/user/all",
   { method: "GET" },
+);
+
+const currentLeaderboardUsersBeforeChangeHandler = http.get(
+  currentLeaderboardUsersUrl.url.toString(),
+  () => {
+    const filteredUsers = MOCK_LEADERBOARD_ALL_USERS.slice(0, -1);
+
+    return HttpResponse.json({
+      success: true,
+      message: "Leaderboard users loaded!",
+      payload: {
+        hasNextPage: false,
+        pages: 1,
+        pageSize: 20,
+        items: filteredUsers,
+      },
+    } satisfies ReturnType<typeof currentLeaderboardUsersUrl.res>);
+  },
+  { once: true },
 );
 
 describe("LeaderboardForDashboard", () => {
@@ -169,5 +190,73 @@ describe("LeaderboardForDashboard", () => {
     expect(await screen.findByText("Aphro")).toBeInTheDocument();
     expect(screen.getAllByAltText("Hunter College Logo")).toHaveLength(2);
     expect(screen.getAllByAltText("NYU Logo")).toHaveLength(2);
+  });
+
+  it("should dynamically update user rank", async () => {
+    server.use(currentLeaderboardUsersBeforeChangeHandler);
+
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+
+    renderProviderFn?.(
+      <LeaderboardForDashboard userId={MOCK_USER_IN_TOP5} userTags={[]} />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("View all")).toBeInTheDocument();
+    });
+
+    expect(screen.getAllByText("aphrodite").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("poseidon").length).toBeGreaterThan(0);
+    expect(screen.queryByText("hermes")).not.toBeInTheDocument();
+
+    vi.advanceTimersByTime(30000);
+    await waitFor(() => {
+      expect(screen.getAllByText("hermes").length).toBeGreaterThan(0);
+    });
+
+    vi.useRealTimers();
+  });
+
+  it("should have names and leaderboard title remain after API errors (if board loaded fine initially)", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+
+    renderProviderFn?.(
+      <LeaderboardForDashboard userId={MOCK_USER_IN_TOP5} userTags={[]} />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("View all")).toBeInTheDocument();
+    });
+
+    expect(screen.getAllByText("aphrodite").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("poseidon").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("hermes").length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/::string november/i).length).toBeGreaterThan(0);
+
+    server.use(
+      currentLeaderboardUsersErrorHandler,
+      ...catastrophicLeaderboardHandlers,
+    );
+
+    vi.advanceTimersByTime(30000);
+
+    await waitFor(() => {
+      expect(screen.getByText("View all")).toBeInTheDocument();
+    });
+
+    expect(screen.getAllByText("aphrodite").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("poseidon").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("hermes").length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/::string november/i).length).toBeGreaterThan(0);
+
+    await waitFor(() => {
+      expect(
+        screen.queryByText(
+          "Sorry, something went wrong. Please try again later.",
+        ),
+      ).not.toBeInTheDocument();
+    });
+
+    vi.useRealTimers();
   });
 });
