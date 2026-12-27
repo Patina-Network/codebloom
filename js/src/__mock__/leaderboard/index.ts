@@ -175,6 +175,18 @@ export const currentLeaderboardUsersErrorHandlerWithPromise = (
     );
   });
 
+export const catastrophicLeaderboardHandlersWithPromise = (
+  resolveRequest: () => void,
+) => [
+  http.get(currentMetadata.url.toString(), () => {
+    resolveRequest();
+    return HttpResponse.error();
+  }),
+  http.get(metadataById.url.toString(), () => {
+    return HttpResponse.error();
+  }),
+];
+
 export const currentLeaderboardUsersHandler = http.get(
   currentLeaderboardUsers.url.toString(),
   ({ request }) => {

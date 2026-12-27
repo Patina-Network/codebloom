@@ -6,6 +6,7 @@ import {
   successfulLeaderboardHandlers,
   catastrophicLeaderboardHandlers,
   currentLeaderboardUsersErrorHandlerWithPromise,
+  catastrophicLeaderboardHandlersWithPromise,
   MOCK_LEADERBOARD_ALL_USERS,
 } from "@/__mock__/leaderboard";
 import LeaderboardForDashboard from "@/app/dashboard/_components/DashboardLeaderboard/DashboardLeaderboard";
@@ -81,6 +82,7 @@ describe("LeaderboardForDashboard", () => {
   afterEach(() => {
     server.resetHandlers();
     cleanup();
+    vi.useRealTimers();
   });
   afterAll(() => server.close());
 
@@ -214,8 +216,6 @@ describe("LeaderboardForDashboard", () => {
     await waitFor(() => {
       expect(screen.getAllByText("hermes").length).toBeGreaterThan(0);
     });
-
-    vi.useRealTimers();
   });
 
   it("should have names and leaderboard title remain after API errors (if board loaded fine initially)", async () => {
@@ -264,7 +264,32 @@ describe("LeaderboardForDashboard", () => {
         ),
       ).not.toBeInTheDocument();
     });
+  });
 
-    vi.useRealTimers();
+  it("should have leaderboard title remain after API errors (if board loaded fine initially)", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+
+    renderProviderFn?.(
+      <LeaderboardForDashboard userId={MOCK_USER_IN_TOP5} userTags={[]} />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("View all")).toBeInTheDocument();
+    });
+
+    expect(screen.getAllByText(/::string november/i).length).toBeGreaterThan(0);
+
+    let resolveRequest = () => {};
+    const resolveRequestPromise = new Promise<void>((resolve) => {
+      resolveRequest = resolve;
+    });
+
+    server.use(...catastrophicLeaderboardHandlersWithPromise(resolveRequest));
+
+    await vi.advanceTimersByTimeAsync(30000);
+
+    await resolveRequestPromise;
+
+    expect(screen.getAllByText(/::string november/i).length).toBeGreaterThan(0);
   });
 });

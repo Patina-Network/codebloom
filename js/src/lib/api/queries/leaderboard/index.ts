@@ -398,6 +398,7 @@ export const useFixMyPointsPrefetch = ({ userId }: { userId: string }) => {
   queryClient.prefetchQuery({
     queryKey,
     queryFn: () => getMyRecentLeaderboardData(apiURL),
+    staleTime: 10 * 1000,
   });
   return;
 };
