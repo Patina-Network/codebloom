@@ -9,8 +9,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 import structlog
-from camoufox.addons import DefaultAddons
-from camoufox.async_api import AsyncCamoufox
+from camoucat import AsyncCamoucat, DefaultAddons
 from playwright.async_api import Browser, BrowserContext, Page, Response, Route
 from playwright.async_api import Error as BrowserError
 from playwright.async_api import TimeoutError as BrowserTimeout
@@ -64,13 +63,14 @@ async def _browser_session(c: Config) -> AsyncIterator[Browser]:
         headless_mode=headless,
     )
 
-    async with AsyncCamoufox(
+    async with AsyncCamoucat(
         headless=headless,
         humanize=True,
         geoip=True,
         disable_coop=True,
         i_know_what_im_doing=True,
         exclude_addons=[DefaultAddons.UBO],
+        telemetry=False,
     ) as browser:
         _log_decision("browser_session_created", headless=headless)
         assert isinstance(browser, Browser)
